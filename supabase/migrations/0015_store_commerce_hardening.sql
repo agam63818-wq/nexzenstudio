@@ -757,7 +757,9 @@ security definer
 set search_path = public
 as $$
 declare
+  payment_ref store_payments%rowtype;
   payment_row store_payments%rowtype;
+  order_row store_orders%rowtype;
   refund_row store_refunds%rowtype;
   refund_status text;
   refunded_total bigint;
@@ -774,9 +776,27 @@ begin
     raise exception 'Refund amount is invalid';
   end if;
 
+  -- Lock order before payment, matching captured-payment settlement's lock
+  -- order and preventing an order/payment deadlock during concurrent refund and
+  -- capture webhooks.
+  select * into payment_ref
+  from store_payments
+  where provider_payment_id = p_provider_payment_id;
+  if not found then
+    raise exception 'Payment for refund was not found';
+  end if;
+
+  select * into order_row
+  from store_orders
+  where id = payment_ref.order_id
+  for update;
+  if not found then
+    raise exception 'Order for refund payment was not found';
+  end if;
+
   select * into payment_row
   from store_payments
-  where provider_payment_id = p_provider_payment_id
+  where id = payment_ref.id
   for update;
   if not found then
     raise exception 'Payment for refund was not found';
