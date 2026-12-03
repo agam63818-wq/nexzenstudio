@@ -2,7 +2,7 @@ export function StoreActionNotice({ error, status }: { error?: string; status?: 
   if (!error && !status) return null;
   const statusCopy: Record<string, string> = {
     published: 'Published successfully.',
-    draft: 'Product returned to draft.',
+    draft: 'Returned to draft.',
     archived: 'Archived safely.',
     deleted: 'Deleted successfully.',
     saved: 'Saved successfully.',
