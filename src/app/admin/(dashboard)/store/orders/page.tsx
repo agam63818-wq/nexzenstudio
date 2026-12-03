@@ -1,0 +1,9 @@
+import type { Metadata } from 'next';
+import { ClipboardList, CreditCard, LockKeyhole } from 'lucide-react';
+import { StoreModuleShell } from '@/components/admin/store/store-module-shell';
+
+export const metadata: Metadata = { title: 'Store Orders', robots: { index: false, follow: false } };
+
+export default function StoreOrdersPage() {
+  return <StoreModuleShell eyebrow="Digital store" title="Orders" description="Review payment state, customer references and entitlement history without exposing private delivery paths."><div className="mt-6 grid gap-4 sm:grid-cols-3"><div className="rounded-2xl glass p-5"><ClipboardList size={18} className="text-neon-purple" /><p className="mt-4 font-display text-2xl font-black text-white">0</p><p className="mt-1 text-xs uppercase tracking-wider text-slate-500">Confirmed orders</p></div><div className="rounded-2xl glass p-5"><CreditCard size={18} className="text-neon-cyan" /><p className="mt-4 font-display text-2xl font-black text-white">₹0</p><p className="mt-1 text-xs uppercase tracking-wider text-slate-500">Test revenue</p></div><div className="rounded-2xl glass p-5"><LockKeyhole size={18} className="text-neon-gold" /><p className="mt-4 font-display text-2xl font-black text-white">0</p><p className="mt-1 text-xs uppercase tracking-wider text-slate-500">Entitlements</p></div></div><div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.025] p-6 text-center"><ClipboardList size={28} className="mx-auto text-slate-700" /><h2 className="mt-4 font-semibold text-white">Order table is ready for Phase 5</h2><p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-500">Payment provider order creation, webhook verification and idempotent status updates will populate this view after the payment phase is approved.</p></div></StoreModuleShell>;
+}

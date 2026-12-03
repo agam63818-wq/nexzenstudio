@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/utils';
 import { NAV_LINKS } from '@/lib/nav';
 import { listPrompts, listGames, listApks, listBlogs } from '@/lib/queries';
+import { MOCK_PRODUCTS, MOCK_SALES_PAGES } from '@/lib/store/mock-data';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
@@ -26,6 +27,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...games.map((g) => ({ url: `${SITE_URL}/games/${g.slug}` })),
     ...apks.map((a) => ({ url: `${SITE_URL}/apks/${a.slug}` })),
     ...blogs.map((b) => ({ url: `${SITE_URL}/blog/${b.slug}` })),
+    ...MOCK_PRODUCTS.map((product) => ({ url: `${SITE_URL}/p/${product.slug}`, lastModified: new Date() })),
+    ...MOCK_SALES_PAGES.map((page) => ({ url: `${SITE_URL}/s/${page.slug}`, lastModified: new Date() })),
   ];
 
   return [...staticEntries, ...dynamicEntries];

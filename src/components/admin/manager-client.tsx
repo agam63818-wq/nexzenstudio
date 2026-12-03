@@ -57,15 +57,15 @@ export function ManagerClient({
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [titleValue, setTitleValue] = useState('');
-  const [scrollWanted, setScrollWanted] = useState(false);
+  const scrollWanted = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Scroll the editor into view only once it has actually mounted.
   useEffect(() => {
-    if (!scrollWanted || !formOpen) return;
+    if (!formOpen || !scrollWanted.current) return;
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setScrollWanted(false);
-  }, [scrollWanted, formOpen]);
+    scrollWanted.current = false;
+  }, [formOpen]);
 
   const buckets = useMemo(() => coercionBuckets(fields), [fields]);
 
@@ -96,16 +96,16 @@ export function ManagerClient({
     setEditing(null);
     setTitleValue('');
     setFormError(null);
+    scrollWanted.current = true;
     setFormOpen(true);
-    setScrollWanted(true);
   }
 
   function openEdit(row: Row) {
     setEditing(row.raw);
     setTitleValue(String(row.raw[titleKey] ?? ''));
     setFormError(null);
+    scrollWanted.current = true;
     setFormOpen(true);
-    setScrollWanted(true);
   }
 
   function closeForm() {
@@ -113,7 +113,7 @@ export function ManagerClient({
     setEditing(null);
     setTitleValue('');
     setFormError(null);
-    setScrollWanted(false);
+    scrollWanted.current = false;
   }
 
   function handleSubmit(formData: FormData) {

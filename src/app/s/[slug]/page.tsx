@@ -1,0 +1,50 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, ExternalLink, Layers3 } from 'lucide-react';
+import Link from 'next/link';
+import { SalesPageSection } from '@/components/store/sales-page-section';
+import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
+
+interface Params {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { slug } = await params;
+  const page = getMockSalesPage(slug);
+  if (!page) return { title: 'Sales page not found' };
+
+  return {
+    title: page.title,
+    description: page.description,
+    alternates: { canonical: `/s/${page.slug}` },
+    openGraph: { title: page.title, description: page.description, type: 'website' },
+  };
+}
+
+export default async function SalesPage({ params }: Params) {
+  const { slug } = await params;
+  const page = getMockSalesPage(slug);
+  if (!page) notFound();
+
+  return (
+    <section className="relative overflow-hidden bg-space-950">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[34rem] bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(155,109,255,0.15),transparent_70%)]" />
+      <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <Link href="/store" className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-white"><ArrowLeft size={14} /> Back to store</Link>
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><Layers3 size={12} className="text-neon-purple" /> Curated sales page preview <ExternalLink size={12} /></div>
+        </div>
+
+        <div className="space-y-16 sm:space-y-20">
+          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={MOCK_PRODUCTS} />)}
+        </div>
+
+        <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-600">
+          <span>NexZen Studio · Digital products for creators</span>
+          <span>Phase 1 visual skeleton · No live payment processing</span>
+        </div>
+      </div>
+    </section>
+  );
+}

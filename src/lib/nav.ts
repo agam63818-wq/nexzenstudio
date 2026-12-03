@@ -9,6 +9,7 @@ export const NAV_LINKS: NavLink[] = [
   { label: 'APKs', href: '/apks' },
   { label: 'Games', href: '/games' },
   { label: 'Tools', href: '/tools' },
+  { label: 'Store', href: '/store' },
   { label: 'Resources', href: '/resources' },
   { label: 'Blog', href: '/blog' },
   { label: 'Gallery', href: '/gallery' },
