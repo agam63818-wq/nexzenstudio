@@ -36,6 +36,9 @@ coverage.xml
 *.po
 *.mo
 migrations/
+# Supabase migrations are source-controlled and must remain forward-only.
+!supabase/migrations/
+!supabase/migrations/*.sql
 
 # Supabase
 .supabase/

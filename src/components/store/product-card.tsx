@@ -4,7 +4,8 @@ import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
 import { ProductVisual } from './product-visual';
 
-export function ProductCard({ product, featured = false }: { product: MockProduct; featured?: boolean }) {
+export function ProductCard({ product, featured = false, ctaLabel = 'View product' }: { product: MockProduct; featured?: boolean; ctaLabel?: string }) {
+  const ctaHref = ctaLabel.toLowerCase().includes('buy') ? `/p/${product.slug}#checkout` : `/p/${product.slug}`;
   return (
     <article className={`group relative flex h-full flex-col overflow-hidden rounded-[1.5rem] glass transition duration-300 hover:-translate-y-1 hover:border-white/25 hover:shadow-card-hover ${featured ? 'lg:grid lg:grid-cols-[1.05fr_0.95fr] lg:gap-0' : ''}`}>
       <div className={featured ? 'lg:order-2' : ''}>
@@ -45,10 +46,10 @@ export function ProductCard({ product, featured = false }: { product: MockProduc
             </div>
           </div>
           <Link
-            href={`/p/${product.slug}`}
+            href={ctaHref}
             className="tap-target inline-flex items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-space-950 transition hover:bg-neon-cyan hover:text-space-950"
           >
-            View product
+            {ctaLabel}
             <ArrowUpRight size={15} />
           </Link>
         </div>

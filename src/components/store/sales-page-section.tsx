@@ -52,7 +52,7 @@ export function SalesPageSection({ block, products }: { block: MockSalesPageBloc
           <p className="max-w-sm text-sm leading-relaxed text-slate-500 sm:text-right">{block.description}</p>
         </div>
         <div className="grid gap-5 lg:grid-cols-3">
-          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
+          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} ctaLabel="Buy now" />)}
         </div>
       </section>
     );

@@ -1,0 +1,137 @@
+-- NexZen Studio Digital Store — Phase 2 catalog foundation
+-- PREPARED ONLY: do not apply until the live/local migration ledger is reconciled
+-- and the user explicitly approves database changes.
+-- Depends on the existing admins table and public.is_admin() helper.
+
+begin;
+
+create table store_products (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  title text not null,
+  eyebrow text,
+  short_description text,
+  description text,
+  category text,
+  format_label text,
+  delivery_label text,
+  price_paise bigint not null check (price_paise >= 0),
+  currency text not null default 'INR' check (currency ~ '^[A-Z]{3}$'),
+  compare_at_paise bigint check (compare_at_paise is null or compare_at_paise >= price_paise),
+  accent text not null default 'violet' check (accent in ('violet', 'cyan', 'pink', 'gold')),
+  badge text,
+  featured boolean not null default false,
+  tags text[] not null default '{}'::text[],
+  cover_path text,
+  social_image_path text,
+  seo_title text,
+  seo_description text,
+  status text not null default 'draft' check (status in ('draft', 'published', 'archived')),
+  published_at timestamptz,
+  created_by uuid references auth.users(id) on delete set null,
+  updated_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint store_products_slug_format check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$')
+);
+
+create index store_products_status_published_idx
+  on store_products (status, published_at desc nulls last);
+
+create index store_products_category_idx
+  on store_products (category);
+
+create table store_product_features (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references store_products(id) on delete cascade,
+  sort_order integer not null default 0 check (sort_order >= 0),
+  label text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (product_id, sort_order)
+);
+
+create index store_product_features_product_idx
+  on store_product_features (product_id, sort_order);
+
+create table store_product_delivery_items (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references store_products(id) on delete cascade,
+  sort_order integer not null default 0 check (sort_order >= 0),
+  item_type text not null check (item_type in ('file', 'text', 'link', 'embed')),
+  access_mode text not null default 'buyer_only' check (access_mode in ('public_preview', 'buyer_only', 'admin_only')),
+  title text not null,
+  description text,
+  object_path text unique,
+  external_url text,
+  text_content text,
+  mime_type text,
+  size_bytes bigint check (size_bytes is null or size_bytes >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (product_id, sort_order),
+  constraint store_delivery_private_path check (object_path is null or access_mode = 'buyer_only')
+);
+
+create index store_delivery_items_product_idx
+  on store_product_delivery_items (product_id, sort_order);
+
+create index store_delivery_items_object_path_idx
+  on store_product_delivery_items (object_path)
+  where object_path is not null;
+
+create or replace function store_touch_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger store_products_touch_updated_at
+before update on store_products
+for each row execute function store_touch_updated_at();
+
+create trigger store_product_features_touch_updated_at
+before update on store_product_features
+for each row execute function store_touch_updated_at();
+
+create trigger store_delivery_items_touch_updated_at
+before update on store_product_delivery_items
+for each row execute function store_touch_updated_at();
+
+alter table store_products enable row level security;
+alter table store_product_features enable row level security;
+alter table store_product_delivery_items enable row level security;
+
+create policy store_products_public_read
+on store_products for select to public
+using (status = 'published');
+
+create policy store_products_admin_all
+on store_products for all to authenticated
+using (is_admin()) with check (is_admin());
+
+create policy store_product_features_public_read
+on store_product_features for select to public
+using (
+  exists (
+    select 1
+    from store_products p
+    where p.id = store_product_features.product_id
+      and p.status = 'published'
+  )
+);
+
+create policy store_product_features_admin_all
+on store_product_features for all to authenticated
+using (is_admin()) with check (is_admin());
+
+create policy store_delivery_items_admin_all
+on store_product_delivery_items for all to authenticated
+using (is_admin()) with check (is_admin());
+
+commit;
