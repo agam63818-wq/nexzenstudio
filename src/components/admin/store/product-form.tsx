@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Eye, FileText, Save, ShieldCheck } from 'lucide-react';
 import { saveProduct, setProductStatus, deleteProduct } from '@/app/admin/(dashboard)/store/product-actions';
 import { DeliveryItemsEditor } from '@/components/admin/store/delivery-items-editor';
+import { StoreFormButton } from '@/components/admin/store/store-form-button';
 import type { MockProduct } from '@/lib/store/mock-data';
 
 export type AdminProductFormValue = {
@@ -96,7 +97,7 @@ export function StoreProductForm({ product, isNew = false, componentOptions = []
 
       <section className="rounded-2xl glass p-5 sm:p-7"><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neon-gold">Public metadata</p><div className="mt-5 grid gap-5 sm:grid-cols-2"><Field name="cover_path" label="Public cover path" value={value(product.cover_path)} hint="Public visual asset only; paid files belong in store-private." /><Field name="social_image_path" label="Social image path" value={value(product.social_image_path)} /><Field name="seo_title" label="SEO title" value={value(product.seo_title)} /><div className="sm:col-span-2"><TextField name="seo_description" label="SEO description" value={String(value(product.seo_description))} rows={3} /></div></div></section>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"><button type="submit" className="tap-target inline-flex items-center gap-2 rounded-lg bg-neon-gradient px-4 text-sm font-semibold text-white shadow-neon-md hover:shadow-neon-lg"><Save size={15} /> {isNew ? 'Create draft' : 'Save changes'}</button>{statusAction && <button type="submit" formAction={statusAction} className="tap-target rounded-lg border border-white/15 px-4 text-sm font-semibold text-slate-200 hover:bg-white/10">{product.status === 'published' ? 'Archive safely' : 'Publish safely'}</button>}{deleteAction && <button type="submit" formAction={deleteAction} className="tap-target rounded-lg border border-red-400/20 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10">Delete if unreferenced</button>}<span className="text-xs text-slate-600">Current state: {product.status}</span></div>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"><StoreFormButton pendingLabel={isNew ? 'Creating…' : 'Saving…'} className="tap-target inline-flex items-center gap-2 rounded-lg bg-neon-gradient px-4 text-sm font-semibold text-white shadow-neon-md hover:shadow-neon-lg"><Save size={15} /> {isNew ? 'Create draft' : 'Save changes'}</StoreFormButton>{statusAction && <StoreFormButton formAction={statusAction} pendingLabel="Updating…" className="tap-target rounded-lg border border-white/15 px-4 text-sm font-semibold text-slate-200 hover:bg-white/10">{product.status === 'published' ? 'Archive safely' : 'Publish safely'}</StoreFormButton>}{deleteAction && <StoreFormButton formAction={deleteAction} pendingLabel="Deleting…" confirmMessage="Delete this product if it has no commerce references? This cannot be undone." className="tap-target rounded-lg border border-red-400/20 px-4 text-sm font-semibold text-red-300 hover:bg-red-400/10">Delete if unreferenced</StoreFormButton>}<span className="text-xs text-slate-600">Current state: {product.status}</span></div>
     </form>
   );
 }

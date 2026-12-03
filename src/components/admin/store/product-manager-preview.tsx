@@ -43,7 +43,7 @@ export function ProductManagerPreview({ products }: { products: MockProduct[] })
         </div>
         <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           <Filter size={14} className="shrink-0 text-slate-600" />
-          {(['all', 'published', 'draft', 'archived'] as const).map((item) => <button key={item} type="button" onClick={() => setFilter(item)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs capitalize transition ${filter === item ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-white'}`}>{item}</button>)}
+          {(['all', 'published', 'draft', 'archived'] as const).map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs capitalize transition ${filter === item ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-white'}`}>{item}</button>)}
         </div>
         <Link href="/admin/store/products/new" className="tap-target inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-neon-gradient px-4 text-sm font-semibold text-white transition hover:opacity-90"><Plus size={15} /> New product</Link>
       </div>
@@ -69,7 +69,7 @@ export function ProductManagerPreview({ products }: { products: MockProduct[] })
 
       {visibleProducts.length === 0 && <div className="p-12 text-center"><Package size={26} className="mx-auto text-slate-700" /><p className="mt-3 text-sm text-slate-400">No products match this view.</p></div>}
 
-      <div className="flex items-start gap-3 border-t border-white/10 bg-neon-purple/[0.06] p-4 text-xs leading-relaxed text-slate-400"><Sparkles size={15} className="mt-0.5 shrink-0 text-neon-purple" /><p>This is the Phase 1 product manager preview. Form persistence, uploads and publishing actions will connect in Phase 3.</p></div>
+      <div className="flex items-start gap-3 border-t border-white/10 bg-neon-purple/[0.06] p-4 text-xs leading-relaxed text-slate-400"><Sparkles size={15} className="mt-0.5 shrink-0 text-neon-purple" /><p>Preview catalog only. Use this view to inspect mock products; create, upload and publish actions are enabled after the staging store migration is applied.</p></div>
     </div>
   );
 }

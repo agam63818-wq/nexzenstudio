@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
 
-export function BuyButton({ product, label = 'Preview checkout' }: { product: MockProduct; label?: string }) {
+export function BuyButton({ product, label = 'Buy securely' }: { product: MockProduct; label?: string }) {
   return (
     <Link
       href={`/checkout?product=${encodeURIComponent(product.slug)}`}

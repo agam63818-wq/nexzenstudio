@@ -86,3 +86,39 @@ test('analytics and public share tracking do not become a payment or delivery de
   assert.match(analytics, /last 30 days/);
   assert.match(commerce, /Purchase analytics event was not recorded/);
 });
+
+test('store polish keeps preview flows safe, recoverable and accessible across breakpoints', async () => {
+  const catalog = await source('src/components/store/store-catalog-browser.tsx');
+  const checkout = await source('src/app/checkout/page.tsx');
+  const checkoutPreview = await source('src/components/store/checkout-preview.tsx');
+  const states = await source('src/components/store/store-status-state.tsx');
+  const formButton = await source('src/components/admin/store/store-form-button.tsx');
+  const products = await source('src/app/admin/(dashboard)/store/products/page.tsx');
+  const newProduct = await source('src/app/admin/(dashboard)/store/products/new/page.tsx');
+  const pages = await source('src/app/admin/(dashboard)/store/pages/page.tsx');
+  const productPreview = await source('src/components/admin/store/product-editor-preview.tsx');
+  const builder = await source('src/components/admin/store/landing-page-builder-preview.tsx');
+  const adminLayout = await source('src/app/admin/(dashboard)/layout.tsx');
+
+  assert.match(catalog, /role="tablist"/);
+  assert.match(catalog, /aria-selected/);
+  assert.match(catalog, /aria-live="polite"/);
+  assert.match(checkout, /CheckoutPreview/);
+  assert.match(checkout, /isStorePreviewFallbackAllowed/);
+  assert.match(checkoutPreview, /No payment data is collected in preview mode/);
+  assert.match(states, /Try again/);
+  assert.match(states, /Back to store/);
+  assert.match(formButton, /useFormStatus/);
+  assert.match(formButton, /aria-busy/);
+  assert.match(formButton, /confirmMessage/);
+  assert.match(products, /StoreActionNotice/);
+  assert.match(newProduct, /Product creation is waiting for staging/);
+  assert.match(newProduct, /storeReady/);
+  assert.match(pages, /StoreActionNotice/);
+  assert.match(productPreview, /Preview only/);
+  assert.match(builder, /previewOnly/);
+  assert.match(builder, /Changes stay local in this preview/);
+  assert.match(adminLayout, /Orders & access/);
+  assert.match(adminLayout, /Commerce analytics/);
+  assert.match(adminLayout, /Store settings/);
+});

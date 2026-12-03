@@ -4,7 +4,9 @@ import { ArrowLeft, Package, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { getMockProduct } from '@/lib/store/mock-data';
 import { requireStoreAdmin } from '@/lib/store/admin';
-import { StoreProductForm, type AdminProductFormValue, mockProductToAdminForm } from '@/components/admin/store/product-form';
+import { StoreProductForm, type AdminProductFormValue } from '@/components/admin/store/product-form';
+import { ProductEditorPreview } from '@/components/admin/store/product-editor-preview';
+import { StoreActionNotice } from '@/components/admin/store/store-action-notice';
 import { StoreAssetUpload } from '@/components/admin/store/asset-upload';
 
 interface Params { params: Promise<{ id: string }> }
@@ -64,26 +66,29 @@ async function getLiveProduct(id: string): Promise<AdminProductFormValue | null>
   }
 }
 
-export default async function EditStoreProductPage({ params }: Params) {
+export default async function EditStoreProductPage({ params, searchParams }: Params & { searchParams: Promise<{ saved?: string }> }) {
   const { id } = await params;
+  const { saved } = await searchParams;
   const liveProduct = await getLiveProduct(id);
   const mock = getMockProduct(id);
-  const product = liveProduct ?? (mock ? mockProductToAdminForm(mock) : null);
-  if (!product) notFound();
+  if (!liveProduct && !mock) notFound();
   let componentOptions: Array<{ slug: string; title: string; status: string }> = [];
-  try {
-    const { adminClient } = await requireStoreAdmin();
-    const { data } = await adminClient.from('store_products').select('slug,title,status').eq('status', 'published').order('title');
-    componentOptions = data ?? [];
-  } catch {
-    componentOptions = [];
+  if (liveProduct) {
+    try {
+      const { adminClient } = await requireStoreAdmin();
+      const { data } = await adminClient.from('store_products').select('slug,title,status').eq('status', 'published').order('title');
+      componentOptions = data ?? [];
+    } catch {
+      componentOptions = [];
+    }
   }
 
   return (
     <section className="pb-16">
       <Link href="/admin/store/products" className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-white"><ArrowLeft size={14} /> Back to products</Link>
       <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><div><p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple"><Package size={14} /> Product manager</p><h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Edit product</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Save a real catalog record, configure delivery items and keep publish/archive actions separate.</p></div><span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${liveProduct ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-200' : 'border-white/10 bg-white/[0.04] text-slate-500'}`}><Sparkles size={12} /> {liveProduct ? 'Live record' : 'Preview fallback'}</span></div>
-      <StoreProductForm product={product} componentOptions={componentOptions} />
+      <StoreActionNotice status={saved === '1' ? 'saved' : undefined} />
+      {liveProduct ? <StoreProductForm product={liveProduct} componentOptions={componentOptions} /> : mock ? <ProductEditorPreview product={mock} /> : null}
       {liveProduct?.id && <StoreAssetUpload productId={liveProduct.id} deliveryItems={liveProduct.delivery_items.flatMap((item) => typeof item.id === 'string' && typeof item.title === 'string' && item.item_type === 'file' && item.access_mode === 'buyer_only' ? [{ id: item.id, title: item.title }] : [])} />}
     </section>
   );

@@ -39,11 +39,12 @@ export default async function NewStorePageBuilder({ searchParams }: { searchPara
   const template = requestedTemplate && TEMPLATE_NAMES[requestedTemplate] ? requestedTemplate : 'course';
   const liveProducts = await getPublishedStoreProducts().catch(() => null);
   const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product));
+  const previewOnly = liveProducts === null;
   return (
     <section className="pb-16">
       <Link href="/admin/store/pages" className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-white"><ArrowLeft size={14} /> Back to landing pages</Link>
       <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><div><p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-cyan"><LayoutTemplate size={14} /> No-code builder</p><h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">New landing page</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Start from the <span className="font-semibold text-slate-300">{TEMPLATE_NAMES[template]}</span> layout, then edit every block and product link before saving a real draft.</p></div><span className="inline-flex items-center gap-2 rounded-full border border-neon-cyan/20 bg-neon-cyan/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-neon-cyan"><Sparkles size={12} /> Template applied</span></div>
-      <LandingPageBuilderPreview initialBlocks={blocksForTemplate(template)} products={products} initialMeta={{ slug: '', title: TEMPLATE_NAMES[template], description: 'A focused collection for better work.' }} />
+      <LandingPageBuilderPreview initialBlocks={blocksForTemplate(template)} products={products} initialMeta={{ slug: '', title: TEMPLATE_NAMES[template], description: 'A focused collection for better work.' }} previewOnly={previewOnly} />
     </section>
   );
 }
