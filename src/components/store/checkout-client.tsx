@@ -7,12 +7,13 @@ import { formatINR } from '@/lib/store/mock-data';
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void; on: (event: string, handler: (response: unknown) => void) => void };
   }
 }
 
 export function CheckoutClient({ product }: { product: StoreProductRecord }) {
   const [email, setEmail] = useState('');
+  const [couponCode, setCouponCode] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'pending' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
@@ -20,16 +21,23 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
     event.preventDefault();
     setState('loading');
     setMessage('Creating a secure order from the current product price…');
+    void fetch('/api/store/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType: 'checkout_start', productSlug: product.slug }),
+      keepalive: true,
+    }).catch(() => undefined);
 
     try {
       const idempotencyKey = crypto.randomUUID();
       const orderResponse = await fetch('/api/store/checkout/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email }),
+        body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email, couponCode: couponCode.trim() || undefined }),
       });
-      const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; currency?: string; keyId?: string };
+      const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; discountPaise?: number; currency?: string; keyId?: string };
       if (!orderResponse.ok || !order.providerOrderId || !order.keyId) throw new Error(order.error ?? 'Unable to start checkout.');
+      if (order.discountPaise) setMessage(`Coupon applied: ${formatINR(order.discountPaise)} off. Opening secure payment…`);
       if (!window.Razorpay) throw new Error('Razorpay Checkout is still loading. Please try again.');
 
       let paymentVerified = false;
@@ -71,6 +79,21 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
           },
         },
       });
+      checkout.on('payment.failed', (failureResponse: unknown) => {
+        const failure = failureResponse as { error?: { metadata?: { order_id?: string; payment_id?: string } } };
+        const failedOrderId = failure.error?.metadata?.order_id;
+        const failedPaymentId = failure.error?.metadata?.payment_id;
+        if (failedOrderId && failedPaymentId) {
+          void fetch('/api/store/checkout/failed', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ localOrderId: order.localOrderId, razorpay_order_id: failedOrderId, razorpay_payment_id: failedPaymentId }),
+            keepalive: true,
+          }).catch(() => undefined);
+        }
+        setState('error');
+        setMessage('Payment was not captured. No access was granted; you can safely try again.');
+      });
       checkout.open();
     } catch (error) {
       setState('error');
@@ -85,10 +108,11 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
       <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-white">Unlock {product.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-slate-400">The server re-reads the published product price and creates the Razorpay order in paise. Access is granted only after signature and captured-payment verification.</p>
 
-      <div className="mt-6 flex items-center justify-between gap-4 border-y border-white/10 py-5"><span className="text-sm text-slate-400">One-time access</span><span className="font-display text-2xl font-black text-white">{formatINR(product.price_paise)}</span></div>
+      <div className="mt-6 border-y border-white/10 py-5"><div className="flex items-center justify-between gap-4"><span className="text-sm text-slate-400">One-time access</span><span className="font-display text-2xl font-black text-white">{formatINR(product.price_paise)}</span></div><p className="mt-2 text-[11px] text-slate-600">Any coupon is validated against the current server catalog before the provider order is created.</p></div>
 
       <form onSubmit={startCheckout} className="mt-6 space-y-4">
         <label className="block"><span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Email for receipt and secure library access</span><input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="mt-2 min-h-[48px] w-full rounded-xl border border-white/10 bg-black/20 px-4 text-sm text-white outline-none placeholder:text-slate-600 focus:border-neon-purple/50" /></label>
+        <label className="block"><span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Coupon code <span className="normal-case tracking-normal text-slate-700">optional</span></span><input value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" placeholder="WELCOME10" className="mt-2 min-h-[48px] w-full rounded-xl border border-white/10 bg-black/20 px-4 font-mono text-sm uppercase text-white outline-none placeholder:text-slate-600 focus:border-neon-purple/50" /></label>
         <button type="submit" disabled={state === 'loading' || state === 'pending'} className="tap-target w-full rounded-full bg-neon-gradient text-sm font-bold text-white shadow-neon-md transition hover:shadow-neon-lg disabled:cursor-wait disabled:opacity-60">{state === 'loading' ? 'Preparing secure order…' : state === 'pending' ? 'Verifying payment…' : 'Continue to Razorpay'}</button>
       </form>
 

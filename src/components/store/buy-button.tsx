@@ -6,7 +6,7 @@ import { formatINR } from '@/lib/store/mock-data';
 export function BuyButton({ product, label = 'Preview checkout' }: { product: MockProduct; label?: string }) {
   return (
     <Link
-      href={`/p/${product.slug}#checkout`}
+      href={`/checkout?product=${encodeURIComponent(product.slug)}`}
       className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 font-bold text-white shadow-neon-md transition hover:shadow-neon-lg"
     >
       {label} · {formatINR(product.pricePaise)}

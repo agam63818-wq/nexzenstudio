@@ -94,6 +94,10 @@ export async function saveProduct(formData: FormData): Promise<void> {
     const productKind = formString(formData, 'product_kind', 'single');
     const accent = formString(formData, 'accent', 'violet');
     const deliveryItems = parseDeliveryItems(formData);
+    const featureValues = formString(formData, 'features').split('\n').map((item) => item.trim()).filter(Boolean);
+    if (featureValues.length > 24) throw new Error('A product can have at most 24 features.');
+    const features = featureValues;
+    if (features.some((feature) => feature.length > 240)) throw new Error('Each product feature must be 240 characters or fewer.');
     const coverPath = optionalText(formData, 'cover_path');
     const socialImagePath = optionalText(formData, 'social_image_path');
     for (const publicPath of [coverPath, socialImagePath]) {
@@ -107,6 +111,16 @@ export async function saveProduct(formData: FormData): Promise<void> {
     if (currency !== 'INR') throw new Error('The current Razorpay checkout supports INR products only.');
     if (!['single', 'bundle'].includes(productKind)) throw new Error('Invalid product kind.');
     if (!['violet', 'cyan', 'pink', 'gold'].includes(accent)) throw new Error('Invalid product accent.');
+    const selectedComponentSlugs = formData.getAll('component_slug').flatMap((value) => typeof value === 'string' ? [value.trim()] : []).filter(Boolean);
+    const componentSlugs = selectedComponentSlugs.length ? [...new Set(selectedComponentSlugs)].slice(0, 50) : parseCsv(formString(formData, 'component_slugs'));
+    let validatedComponents: Array<{ id: string; slug: string }> = [];
+    if (productKind === 'bundle') {
+      if (!componentSlugs.length) throw new Error('A bundle needs at least one explicitly configured component product.');
+      const { data: components, error: componentError } = await admin.from('store_products').select('id,slug').in('slug', componentSlugs).eq('status', 'published');
+      if (componentError) throw componentError;
+      if (!components || components.length !== componentSlugs.length) throw new Error('Every bundle component must be an existing published product.');
+      validatedComponents = components;
+    }
 
     const payload = {
       slug,
@@ -157,16 +171,18 @@ export async function saveProduct(formData: FormData): Promise<void> {
       }
     }
 
-    const componentSlugs = parseCsv(formString(formData, 'component_slugs'));
+    const { error: deleteFeatureError } = await admin.from('store_product_features').delete().eq('product_id', productId);
+    if (deleteFeatureError) throw deleteFeatureError;
+    if (features.length) {
+      const { error: featureError } = await admin.from('store_product_features').insert(features.map((label, index) => ({ product_id: productId, sort_order: index, label })));
+      if (featureError) throw featureError;
+    }
+
     if (productKind === 'bundle') {
-      if (!componentSlugs.length) throw new Error('A bundle needs at least one explicitly configured component product.');
-      const { data: components, error: componentError } = await admin.from('store_products').select('id,slug').in('slug', componentSlugs).eq('status', 'published');
-      if (componentError) throw componentError;
-      if (!components || components.length !== componentSlugs.length) throw new Error('Every bundle component must be an existing published product.');
-      if (components.some((component) => component.id === productId)) throw new Error('A bundle cannot contain itself.');
+      if (validatedComponents.some((component) => component.id === productId)) throw new Error('A bundle cannot contain itself.');
       const { error: deleteComponentError } = await admin.from('store_product_components').delete().eq('bundle_product_id', productId);
       if (deleteComponentError) throw deleteComponentError;
-      const { error: insertComponentError } = await admin.from('store_product_components').insert(components.map((component, index) => ({ bundle_product_id: productId, component_product_id: component.id, sort_order: index, quantity: 1 })));
+      const { error: insertComponentError } = await admin.from('store_product_components').insert(validatedComponents.map((component, index) => ({ bundle_product_id: productId, component_product_id: component.id, sort_order: index, quantity: 1 })));
       if (insertComponentError) throw insertComponentError;
     } else {
       const { error: clearComponentError } = await admin.from('store_product_components').delete().eq('bundle_product_id', productId);
@@ -192,9 +208,15 @@ export async function setProductStatus(id: string, status: 'draft' | 'published'
       const { data: detail, error: detailError } = await admin.from('store_products').select('id,title,slug,price_paise,currency,product_kind,description').eq('id', product.id).single();
       if (detailError) throw detailError;
       if (!detail.title || !detail.slug || Number(detail.price_paise) <= 0 || detail.currency !== 'INR' || !detail.description) throw new Error('Add a description, INR price and valid product identity before publishing.');
-      const { count: deliveryCount, error: deliveryError } = await admin.from('store_product_delivery_items').select('id', { count: 'exact', head: true }).eq('product_id', product.id).eq('access_mode', 'buyer_only');
+      const { data: deliveryItems, error: deliveryError } = await admin.from('store_product_delivery_items').select('id,item_type,access_mode,object_path,external_url,text_content').eq('product_id', product.id).order('sort_order');
       if (deliveryError) throw deliveryError;
-      if (!deliveryCount) throw new Error('Add at least one delivery item before publishing.');
+      const buyerItems = (deliveryItems ?? []).filter((item) => item.access_mode === 'buyer_only');
+      if (!buyerItems.length) throw new Error('Add at least one buyer-only delivery item before publishing.');
+      for (const item of buyerItems) {
+        if (item.item_type === 'file' && !item.object_path) throw new Error('Every buyer-only file needs a private object path before publishing.');
+        if ((item.item_type === 'link' || item.item_type === 'embed') && !item.external_url) throw new Error('Every buyer-only link or embed needs a URL before publishing.');
+        if (item.item_type === 'text' && !item.text_content?.trim()) throw new Error('Every buyer-only text item needs content before publishing.');
+      }
       if (detail.product_kind === 'bundle') {
         const { count: componentCount, error: componentError } = await admin.from('store_product_components').select('component_product_id', { count: 'exact', head: true }).eq('bundle_product_id', product.id);
         if (componentError) throw componentError;

@@ -6,6 +6,8 @@ import { requireStoreAdmin, errorMessage, formString } from '@/lib/store/admin';
 import { grantEntitlement } from '@/lib/store/commerce';
 import { isValidEmail, normalizeEmail } from '@/lib/store/security';
 
+export type AccessActionResult = { ok: boolean; message: string };
+
 export async function grantStoreAccess(formData: FormData) {
   try {
     const { user, adminClient: admin } = await requireStoreAdmin();
@@ -94,7 +96,7 @@ export async function grantStoreAccess(formData: FormData) {
   }
 }
 
-export async function revokeStoreEntitlement(entitlementId: string, reason: string) {
+export async function revokeStoreEntitlement(entitlementId: string, reason: string): Promise<AccessActionResult> {
   try {
     const { user, adminClient: admin } = await requireStoreAdmin();
     const cleanReason = reason.trim();
@@ -116,4 +118,8 @@ export async function revokeStoreEntitlement(entitlementId: string, reason: stri
   } catch (error) {
     return { ok: false, message: errorMessage(error) };
   }
+}
+
+export async function revokeStoreEntitlementFromForm(formData: FormData): Promise<AccessActionResult> {
+  return revokeStoreEntitlement(formString(formData, 'entitlement_id'), formString(formData, 'reason'));
 }

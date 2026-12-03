@@ -1,16 +1,34 @@
 import type { Metadata } from 'next';
-import { CreditCard, Globe2, Mail, Settings2 } from 'lucide-react';
+import { CheckCircle2, CreditCard, Globe2, Mail, ShieldCheck, XCircle } from 'lucide-react';
 import { StoreModuleShell } from '@/components/admin/store/store-module-shell';
+import { requireStoreAdmin } from '@/lib/store/admin';
+import { StoreSettingsForm } from '@/components/admin/store/store-settings-form';
 
 export const metadata: Metadata = { title: 'Store Settings', robots: { index: false, follow: false } };
+export const dynamic = 'force-dynamic';
 
-const SETTINGS = [
-  { icon: Globe2, title: 'Store identity', body: 'Store name, canonical domain, support contact and social preview defaults.', status: 'Not configured' },
-  { icon: CreditCard, title: 'Payment provider', body: 'Razorpay test-mode keys, webhook secret and currency policy.', status: 'Phase 5' },
-  { icon: Mail, title: 'Buyer access', body: 'Authenticated purchase history or an approved secure claim-link flow.', status: 'Decision needed' },
-  { icon: Settings2, title: 'Policies', body: 'Refund policy, support details and delivery expectations shown at checkout.', status: 'Phase 8' },
-];
+const DEFAULT_SETTINGS = { store_name: 'NexZen Studio', support_email: '', canonical_url: '', refund_policy: '', checkout_note: '' };
 
-export default function StoreSettingsPage() {
-  return <StoreModuleShell eyebrow="Digital store" title="Store settings" description="Commerce-specific configuration stays separate from the existing CMS settings until the data model is approved."><div className="mt-6 grid gap-4 md:grid-cols-2">{SETTINGS.map(({ icon: Icon, title, body, status }) => <div key={title} className="rounded-2xl glass p-5"><div className="flex items-start justify-between gap-4"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white/5 text-neon-purple"><Icon size={18} /></span><span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-600">{status}</span></div><h2 className="mt-5 font-semibold text-white">{title}</h2><p className="mt-2 text-sm leading-relaxed text-slate-500">{body}</p></div>)}</div><div className="mt-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5 text-sm leading-relaxed text-slate-400"><span className="font-semibold text-amber-200">Safety note:</span> Phase 1 does not read or change payment secrets, production settings or Supabase configuration.</div></StoreModuleShell>;
+async function getSettings() {
+  try {
+    const { adminClient: admin } = await requireStoreAdmin();
+    const { data, error } = await admin.from('store_settings').select('store_name,support_email,canonical_url,refund_policy,checkout_note').eq('singleton', true).maybeSingle();
+    if (error) throw error;
+    return data ? { ...DEFAULT_SETTINGS, ...data } : DEFAULT_SETTINGS;
+  } catch (error) {
+    console.warn('Store settings are not available:', error);
+    return null;
+  }
+}
+
+function Status({ enabled, label }: { enabled: boolean; label: string }) {
+  return <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/10 px-4 py-3"><span className="text-xs text-slate-400">{label}</span><span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${enabled ? 'text-emerald-300' : 'text-amber-200'}`}>{enabled ? <CheckCircle2 size={13} /> : <XCircle size={13} />}{enabled ? 'Ready' : 'Not configured'}</span></div>;
+}
+
+export default async function StoreSettingsPage() {
+  const settings = await getSettings();
+  const testMode = Boolean(process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_'));
+  const webhookReady = Boolean(process.env.RAZORPAY_WEBHOOK_SECRET && process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_'));
+  const guestEmailReady = Boolean(process.env.RESEND_API_KEY && process.env.STORE_EMAIL_FROM && process.env.STORE_GUEST_CLAIM_PEPPER);
+  return <StoreModuleShell eyebrow="Digital store" title="Store settings" description="Configure public store messaging and inspect non-secret staging readiness. Provider credentials themselves are never displayed or edited here."><div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">{settings ? <StoreSettingsForm initial={settings} /> : <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5 text-sm leading-relaxed text-slate-400"><span className="font-semibold text-amber-200">Settings migration is pending:</span> apply the prepared 0016 operations migration in staging before saving store identity or policies.</div>}<div className="rounded-2xl glass p-5 sm:p-6"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neon-cyan">Staging readiness</p><p className="mt-2 text-xs leading-relaxed text-slate-500">These checks expose only boolean readiness, never key values.</p><div className="mt-5 space-y-2"><Status enabled={testMode} label="Razorpay Test Mode key" /><Status enabled={webhookReady} label="Signed webhook secret" /><Status enabled={guestEmailReady} label="Guest claim email path" /><Status enabled={Boolean(process.env.STORE_PRIVATE_BUCKET && process.env.STORE_PRIVATE_BUCKET !== 'store-public')} label="Private delivery bucket" /></div><div className="mt-6 flex items-start gap-3 rounded-xl border border-neon-gold/15 bg-neon-gold/5 p-4"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-neon-gold" /><p className="text-xs leading-relaxed text-slate-500">Live payments remain blocked by the server-side <code className="text-slate-300">rzp_test_</code> guard. Moving to live keys requires a separate reviewed release.</p></div></div></div><div className="mt-6 grid gap-4 md:grid-cols-3"><div className="rounded-2xl glass p-5"><Globe2 size={17} className="text-neon-purple" /><h2 className="mt-4 text-sm font-semibold text-white">Public identity</h2><p className="mt-2 text-xs leading-relaxed text-slate-500">Name, canonical URL and buyer-facing policy copy are stored separately from the existing CMS.</p></div><div className="rounded-2xl glass p-5"><CreditCard size={17} className="text-neon-cyan" /><h2 className="mt-4 text-sm font-semibold text-white">Payment policy</h2><p className="mt-2 text-xs leading-relaxed text-slate-500">Checkout remains INR-only and provider-backed. Amounts are never accepted from client input.</p></div><div className="rounded-2xl glass p-5"><Mail size={17} className="text-neon-gold" /><h2 className="mt-4 text-sm font-semibold text-white">Buyer access</h2><p className="mt-2 text-xs leading-relaxed text-slate-500">Authenticated accounts and one-time guest claim sessions share the same entitlement checks.</p></div></div></StoreModuleShell>;
 }

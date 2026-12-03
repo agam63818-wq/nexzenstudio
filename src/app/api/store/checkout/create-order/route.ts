@@ -8,6 +8,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       items?: Array<{ slug?: string; quantity?: number }>;
       email?: string;
+      couponCode?: string;
     };
     const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
     const clientKey = forwardedFor || request.headers.get('x-real-ip') || 'unknown-client';
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
     const result = await createCheckoutOrder({
       items: (body.items ?? []).map((item) => ({ slug: String(item.slug ?? ''), quantity: item.quantity })),
       email: body.email,
+      couponCode: body.couponCode,
       idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
       rateLimitKey: clientKey,
     });

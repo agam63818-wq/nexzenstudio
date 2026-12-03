@@ -19,6 +19,7 @@ export interface MockProduct {
   deliveryItems: string[];
   tags: string[];
   coverUrl?: string;
+  bundleComponents?: Array<{ slug: string; title: string }>;
 
 }
 

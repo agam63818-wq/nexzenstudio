@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     }
 
     const result = await settleCapturedPayment({
+      localOrderId: body.localOrderId,
       providerOrderId: orderId,
       providerPaymentId: paymentId,
       providerEventId: `checkout:${paymentId}`,
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
       signatureVerified: true,
     });
 
-    return NextResponse.json({ ok: true, localOrderId: body.localOrderId ?? result.orderId, duplicate: result.duplicate });
+    return NextResponse.json({ ok: true, localOrderId: result.orderId, duplicate: result.duplicate });
   } catch (error) {
     console.error('Razorpay payment verification failed:', error);
     return NextResponse.json({ error: 'Payment verification failed. Please contact support if money was deducted.' }, { status: 400 });

@@ -83,6 +83,7 @@ begin
   elsif TG_TABLE_NAME = 'store_payments' and new.status is distinct from old.status then
     if not (
       (old.status = 'created' and new.status in ('verified', 'failed'))
+      or (old.status = 'failed' and new.status = 'verified')
       or (old.status = 'verified' and new.status in ('partially_refunded', 'refunded'))
       or (old.status = 'partially_refunded' and new.status = 'refunded')
     ) then
@@ -797,6 +798,20 @@ begin
     raise exception 'A revocation reason of at least 10 characters is required';
   end if;
 
+  -- Acquire the same customer/product advisory lock before locking the
+  -- entitlement row. Grant and revoke therefore share one lock order and do
+  -- not deadlock when support acts while a payment webhook is settling.
+  select * into entitlement_row
+  from store_entitlements
+  where id = p_entitlement_id;
+  if not found then
+    raise exception 'Entitlement was not found';
+  end if;
+
+  perform pg_advisory_xact_lock(
+    hashtextextended(entitlement_row.customer_id::text || ':' || entitlement_row.product_id::text, 0)
+  );
+
   select * into entitlement_row
   from store_entitlements
   where id = p_entitlement_id
@@ -807,10 +822,6 @@ begin
   if entitlement_row.status <> 'active' then
     return jsonb_build_object('revoked', false, 'access_revoked', false);
   end if;
-
-  perform pg_advisory_xact_lock(
-    hashtextextended(entitlement_row.customer_id::text || ':' || entitlement_row.product_id::text, 0)
-  );
 
   update store_entitlements
   set status = 'revoked',

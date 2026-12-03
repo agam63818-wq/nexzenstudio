@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Layers3 } from 'lucide-react';
 import Link from 'next/link';
 import { SalesPageSection } from '@/components/store/sales-page-section';
+import { StoreEventTracker } from '@/components/store/store-event-tracker';
 import { getPublishedStoreProducts, getPublicAssetUrl, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
@@ -61,6 +62,7 @@ export default async function SalesPage({ params }: Params) {
     <section className="relative overflow-hidden bg-space-950">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[34rem] bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(155,109,255,0.15),transparent_70%)]" />
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
+        {!usingPreview && <StoreEventTracker eventType="sales_page_view" pageSlug={page.slug} />}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Link href="/store" className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-white"><ArrowLeft size={14} /> Back to store</Link>
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><Layers3 size={12} className="text-neon-purple" /> Curated sales page <ExternalLink size={12} /></div>

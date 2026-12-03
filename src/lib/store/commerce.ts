@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatINR } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
+import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 
 const DEFAULT_CURRENCY = 'INR';
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
@@ -37,8 +38,23 @@ export type StoreProductRecord = {
 type CheckoutInput = {
   items: Array<{ slug: string; quantity?: number }>;
   email?: string;
+  couponCode?: string;
   idempotencyKey?: string;
   rateLimitKey?: string;
+};
+
+export type StoreCouponRecord = {
+  id: string;
+  code: string;
+  discount_type: 'fixed' | 'percent';
+  discount_value: number;
+  min_subtotal_paise: number;
+  max_redemptions: number | null;
+  redeemed_count: number;
+  product_id: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  status: 'active' | 'paused' | 'archived';
 };
 
 type RazorpayPayment = {
@@ -101,8 +117,26 @@ function validateIdempotencyKey(value: string | undefined) {
   return key;
 }
 
-function checkoutRequestHash(requested: Map<string, number>) {
-  return sha256Hex(JSON.stringify([...requested.entries()].sort(([left], [right]) => left.localeCompare(right))));
+function normalizeCouponCode(value: string | undefined) {
+  const code = String(value ?? '').trim().toUpperCase();
+  if (!code) return null;
+  if (!/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)) throw new Error('Coupon codes use 3–32 letters, numbers, hyphens or underscores.');
+  return code;
+}
+
+function checkoutRequestHash(requested: Map<string, number>, couponCode: string | null) {
+  return sha256Hex(JSON.stringify({
+    items: [...requested.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    couponCode,
+  }));
+}
+
+export function calculateCouponDiscount(coupon: Pick<StoreCouponRecord, 'discount_type' | 'discount_value' | 'min_subtotal_paise'>, subtotalPaise: number) {
+  if (!Number.isInteger(subtotalPaise) || subtotalPaise <= 0 || subtotalPaise < Number(coupon.min_subtotal_paise)) return 0;
+  const discount = coupon.discount_type === 'percent'
+    ? Math.floor((subtotalPaise * Number(coupon.discount_value)) / 100)
+    : Math.min(subtotalPaise, Number(coupon.discount_value));
+  return discount > 0 && discount < subtotalPaise ? discount : 0;
 }
 
 function checkoutIdentityHash(identity: string) {
@@ -151,13 +185,47 @@ export async function getPublicDeliveryPreviews(productId: string) {
   return data ?? [];
 }
 
+export async function getPublicProductFeatures(productId: string) {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from('store_product_features')
+    .select('label')
+    .eq('product_id', productId)
+    .order('sort_order');
+  if (error) throw error;
+  return (data ?? []).map((feature) => feature.label);
+}
+
+export async function getPublishedProductComponents(productId: string) {
+  const admin = createAdminClient();
+  const { data: links, error: linkError } = await admin
+    .from('store_product_components')
+    .select('component_product_id,sort_order')
+    .eq('bundle_product_id', productId)
+    .order('sort_order');
+  if (linkError) throw linkError;
+  const ids = (links ?? []).map((link) => link.component_product_id);
+  if (!ids.length) return [];
+  const { data: products, error: productError } = await admin
+    .from('store_products')
+    .select('id,slug,title,status')
+    .in('id', ids)
+    .eq('status', 'published');
+  if (productError) throw productError;
+  const byId = new Map((products ?? []).map((product) => [product.id, product]));
+  return (links ?? []).flatMap((link) => {
+    const product = byId.get(link.component_product_id);
+    return product ? [{ slug: product.slug, title: product.title }] : [];
+  });
+}
+
 export function getPublicAssetUrl(path: string | null) {
   if (!path) return null;
   const admin = createAdminClient();
   return admin.storage.from('store-public').getPublicUrl(path).data.publicUrl;
 }
 
-export function storeProductToMockProduct(product: StoreProductRecord, previewTitles?: string[], coverUrl?: string | null) {
+export function storeProductToMockProduct(product: StoreProductRecord, previewTitles?: string[], coverUrl?: string | null, features?: string[], bundleComponents?: Array<{ slug: string; title: string }>) {
   return {
     id: product.id,
     slug: product.slug,
@@ -173,10 +241,11 @@ export function storeProductToMockProduct(product: StoreProductRecord, previewTi
     accent: product.accent,
     badge: product.badge ?? undefined,
     featured: product.featured,
-    includes: ['Secure purchase receipt', 'Private product library access'],
+    includes: features?.length ? features : ['Secure purchase receipt', 'Private product library access'],
     deliveryItems: previewTitles?.length ? previewTitles : [product.delivery_label ?? 'Private digital delivery'],
     tags: product.tags ?? [],
     coverUrl: coverUrl ?? undefined,
+    bundleComponents: bundleComponents?.length ? bundleComponents : undefined,
   };
 }
 
@@ -249,7 +318,8 @@ export async function createCheckoutOrder(input: CheckoutInput) {
 
   const admin = createAdminClient();
   const identity = user?.id ?? email;
-  const requestHash = checkoutRequestHash(requested);
+  const couponCode = normalizeCouponCode(input.couponCode);
+  const requestHash = checkoutRequestHash(requested, couponCode);
   const rateKey = checkoutRateKey(identity, input.rateLimitKey ?? 'unknown-client');
   const { data: rateAllowed, error: rateError } = await admin.rpc('store_consume_guest_claim_rate_limit', {
     p_key_hash: hashOpaqueToken(rateKey),
@@ -301,6 +371,36 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   }
 
   const customer = await ensureCustomer(email, user?.id);
+  let coupon: StoreCouponRecord | null = null;
+  let discountPaise = 0;
+  if (couponCode) {
+    const { data: couponRow, error: couponError } = await admin
+      .from('store_coupons')
+      .select('id,code,discount_type,discount_value,min_subtotal_paise,max_redemptions,redeemed_count,product_id,starts_at,expires_at,status')
+      .eq('code', couponCode)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (couponError) throw couponError;
+    if (!couponRow) throw new Error('Coupon is invalid, paused or expired.');
+    const activeCoupon = couponRow as StoreCouponRecord;
+    coupon = activeCoupon;
+    const now = Date.now();
+    if (activeCoupon.starts_at && new Date(activeCoupon.starts_at).getTime() > now) throw new Error('Coupon is not active yet.');
+    if (activeCoupon.expires_at && new Date(activeCoupon.expires_at).getTime() <= now) throw new Error('Coupon has expired.');
+    if (activeCoupon.max_redemptions !== null && Number(activeCoupon.redeemed_count) >= Number(activeCoupon.max_redemptions)) throw new Error('Coupon redemption limit has been reached.');
+    if (activeCoupon.product_id && !products.some((product) => product.id === activeCoupon.product_id)) throw new Error('Coupon does not apply to this product.');
+    const previousUse = await admin
+      .from('store_coupon_redemptions')
+      .select('order_id')
+      .eq('coupon_id', activeCoupon.id)
+      .eq('customer_id', customer.id)
+      .maybeSingle();
+    if (previousUse.error) throw previousUse.error;
+    if (previousUse.data) throw new Error('This coupon has already been used for this customer.');
+    const subtotalForCoupon = products.reduce((sum, product) => sum + Number(product.price_paise) * (requested.get(product.slug) ?? 1), 0);
+    discountPaise = calculateCouponDiscount(activeCoupon, subtotalForCoupon);
+    if (!discountPaise) throw new Error('Coupon conditions are not met for this order.');
+  }
   const { data: idempotencyRows, error: idempotencyError } = await admin.rpc('store_claim_checkout_idempotency', {
     p_identity_hash: checkoutIdentityHash(identity),
     p_idempotency_key: idempotencyKey,
@@ -313,12 +413,13 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (idempotency.state === 'conflict') throw new Error('This checkout key was already used for a different cart.');
   if (idempotency.state === 'in_progress') throw new Error('This checkout request is already in progress.');
 
-  const buildResult = (order: { id: string; provider_order_id: string; total_paise: number; currency: string }) => {
+  const buildResult = (order: { id: string; provider_order_id: string; total_paise: number; currency: string; discount_paise?: number }) => {
     const { keyId } = getRazorpayConfig();
     return {
       localOrderId: order.id,
       providerOrderId: order.provider_order_id,
       amountPaise: Number(order.total_paise),
+      discountPaise: Number(order.discount_paise ?? discountPaise),
       currency: order.currency,
       keyId,
       displayAmount: formatINR(Number(order.total_paise)),
@@ -328,7 +429,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (idempotency?.state === 'existing' && idempotency.order_id) {
     const { data: existingOrder, error: existingOrderError } = await admin
       .from('store_orders')
-      .select('id,provider_order_id,total_paise,currency,status')
+      .select('id,provider_order_id,total_paise,discount_paise,currency,status')
       .eq('id', idempotency.order_id)
       .single();
     if (existingOrderError) throw existingOrderError;
@@ -349,17 +450,26 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   });
 
   const subtotal = items.reduce((sum, item) => sum + item.line_total_paise, 0);
+  if (coupon && discountPaise !== calculateCouponDiscount(coupon, subtotal)) {
+    throw new Error('Coupon pricing changed while preparing checkout. Please try again.');
+  }
+  const totalPaise = subtotal - discountPaise;
+  const orderPayload: Record<string, unknown> = {
+    customer_id: customer.id,
+    currency: DEFAULT_CURRENCY,
+    subtotal_paise: subtotal,
+    discount_paise: discountPaise,
+    total_paise: totalPaise,
+    email_snapshot: email,
+    status: 'pending',
+  };
+  if (coupon) {
+    orderPayload.coupon_id = coupon.id;
+    orderPayload.coupon_code_snapshot = coupon.code;
+  }
   const { data: order, error: orderError } = await admin
     .from('store_orders')
-    .insert({
-      customer_id: customer.id,
-      currency: DEFAULT_CURRENCY,
-      subtotal_paise: subtotal,
-      discount_paise: 0,
-      total_paise: subtotal,
-      email_snapshot: email,
-      status: 'pending',
-    })
+    .insert(orderPayload)
     .select('id,total_paise,currency')
     .single();
   if (orderError) throw orderError;
@@ -395,6 +505,20 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     }
   }
 
+  if (couponCode && discountPaise > 0) {
+    const { error: reserveError } = await admin.rpc('store_reserve_coupon', {
+      p_code: couponCode,
+      p_customer_id: customer.id,
+      p_order_id: order.id,
+      p_subtotal_paise: subtotal,
+      p_discount_paise: discountPaise,
+    });
+    if (reserveError) {
+      await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
+      throw reserveError;
+    }
+  }
+
   try {
     const razorpayOrder = await razorpayRequest<{ id: string }>('/orders', {
       method: 'POST',
@@ -410,7 +534,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       .from('store_orders')
       .update({ provider_order_id: razorpayOrder.id })
       .eq('id', order.id)
-      .select('id,provider_order_id,total_paise,currency')
+      .select('id,provider_order_id,total_paise,discount_paise,currency')
       .single();
     if (updateError) throw updateError;
 
@@ -423,6 +547,24 @@ export async function createCheckoutOrder(input: CheckoutInput) {
 
 export async function fetchRazorpayPayment(paymentId: string) {
   return razorpayRequest<RazorpayPayment>(`/payments/${encodeURIComponent(paymentId)}`);
+}
+
+export type RazorpayRefund = {
+  id: string;
+  payment_id: string;
+  amount: number;
+  currency: string;
+  status: string;
+};
+
+export async function createRazorpayRefund(paymentId: string, amountPaise: number) {
+  if (!paymentId.trim() || !Number.isInteger(amountPaise) || amountPaise <= 0) {
+    throw new Error('A valid payment and refund amount are required.');
+  }
+  return razorpayRequest<RazorpayRefund>(`/payments/${encodeURIComponent(paymentId)}/refunds`, {
+    method: 'POST',
+    body: JSON.stringify({ amount: amountPaise, speed: 'normal' }),
+  });
 }
 
 export async function grantEntitlement(input: {
@@ -500,6 +642,7 @@ export async function markFailedPayment(input: {
 }
 
 export async function settleCapturedPayment(input: {
+  localOrderId?: string;
   providerOrderId: string;
   providerPaymentId: string;
   providerEventId?: string;
@@ -515,6 +658,7 @@ export async function settleCapturedPayment(input: {
     .eq('provider_order_id', input.providerOrderId)
     .single();
   if (orderError) throw orderError;
+  if (input.localOrderId && order.id !== input.localOrderId) throw new Error('The local order does not match the provider order.');
   if (['partially_refunded', 'refunded', 'cancelled'].includes(order.status)) throw new Error('A refunded or cancelled order cannot grant access again.');
   if (Number(order.total_paise) !== input.amountPaise || order.currency !== input.currency) {
     throw new Error('Payment amount or currency does not match the local order.');
@@ -551,7 +695,15 @@ export async function settleCapturedPayment(input: {
   });
   if (error) throw error;
   const result = (data ?? {}) as { duplicate?: boolean; orderId?: string };
-  return { duplicate: Boolean(result.duplicate), orderId: result.orderId ?? order.id };
+  const settledOrderId = result.orderId ?? order.id;
+  if (!result.duplicate) {
+    void recordStoreAnalyticsEvent({
+      eventType: 'purchase_success',
+      visitorHash: sha256Hex(`purchase:${input.providerPaymentId}`),
+      orderId: settledOrderId,
+    }).catch((analyticsError) => console.warn('Purchase analytics event was not recorded:', analyticsError));
+  }
+  return { duplicate: Boolean(result.duplicate), orderId: settledOrderId };
 }
 
 export async function revokeEntitlementsForRefund(input: {

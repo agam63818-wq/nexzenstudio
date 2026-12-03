@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { getGuestCustomerFromSession } from '@/lib/store/guest';
+import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
+import { sha256Hex } from '@/lib/store/security';
 
 export const runtime = 'nodejs';
 
@@ -44,6 +46,11 @@ export async function GET(request: Request) {
     if (accessError) throw accessError;
     if (entitlementError) throw entitlementError;
     if (!access || !entitlement) return NextResponse.json({ error: 'Purchase access is required.' }, { status: 403 });
+    void recordStoreAnalyticsEvent({
+      eventType: 'delivery_download',
+      visitorHash: sha256Hex(`delivery:${customerId}:${item.id}`),
+      productId: item.product_id,
+    }).catch((analyticsError) => console.warn('Delivery analytics event was not recorded:', analyticsError));
 
     if (item.item_type === 'link' || item.item_type === 'embed') {
       if (!item.external_url) return NextResponse.json({ error: 'This delivery link is not configured.' }, { status: 404 });

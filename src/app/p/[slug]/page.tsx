@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import type { MockProduct } from '@/lib/store/mock-data';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Check, LockKeyhole, Share2, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, LockKeyhole, Sparkles } from 'lucide-react';
 import { DeliveryItemViewer } from '@/components/store/delivery-item-viewer';
 import { ProductCard } from '@/components/store/product-card';
+import { ShareProductButton } from '@/components/store/share-product-button';
+import { StoreEventTracker } from '@/components/store/store-event-tracker';
 import { ProductVisual } from '@/components/store/product-visual';
 import { StoreHeader } from '@/components/store/store-header';
-import { getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, getPublicProductFeatures, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 
 interface Params {
@@ -54,7 +56,9 @@ export default async function ProductPage({ params }: Params) {
 
   const isLiveProduct = 'short_description' in product;
   const previewItems = isLiveProduct ? await getPublicDeliveryPreviews(product.id).catch(() => []) : [];
-  const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path)) : product;
+  const features = isLiveProduct ? await getPublicProductFeatures(product.id).catch(() => []) : [];
+  const bundleComponents = isLiveProduct ? await getPublishedProductComponents(product.id).catch(() => []) : [];
+  const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path), features, bundleComponents) : product;
   const relatedCatalog = isLiveProduct
     ? (await getPublishedStoreProducts()).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path)))
     : MOCK_PRODUCTS;
@@ -64,6 +68,7 @@ export default async function ProductPage({ params }: Params) {
     <section className="relative overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[38rem] bg-[radial-gradient(ellipse_60%_55%_at_70%_0%,rgba(155,109,255,0.13),transparent_72%)]" />
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
+        {isLiveProduct && <StoreEventTracker eventType="product_view" productSlug={displayProduct.slug} />}
         <StoreHeader compact />
 
         <div className="mt-7 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -101,7 +106,7 @@ export default async function ProductPage({ params }: Params) {
             <p className="mt-3 text-xs leading-relaxed text-slate-600">Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.</p>
 
             <div className="mt-7 flex flex-wrap gap-2">
-              <button type="button" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"><Share2 size={13} /> Share product</button>
+              <ShareProductButton title={displayProduct.title} />
               <Link href="/my-purchases" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"><LockKeyhole size={13} /> My library</Link>
             </div>
           </div>
@@ -119,6 +124,7 @@ export default async function ProductPage({ params }: Params) {
                 </div>
               ))}
             </div>
+            {displayProduct.bundleComponents?.length ? <div className="mt-7 rounded-2xl border border-neon-cyan/20 bg-neon-cyan/5 p-4"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neon-cyan">Bundle contents</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{displayProduct.bundleComponents.map((component) => <Link key={component.slug} href={`/p/${component.slug}`} className="rounded-xl border border-white/10 bg-space-950/40 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-neon-cyan/30 hover:text-white">{component.title}</Link>)}</div><p className="mt-3 text-[10px] leading-relaxed text-slate-600">Each component is granted independently from the immutable bundle snapshot after verified payment.</p></div> : null}
             <div className="mt-7 flex flex-wrap gap-2">
               {displayProduct.tags.map((tag) => <span key={tag} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-500">#{tag}</span>)}
             </div>
