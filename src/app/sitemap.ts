@@ -3,7 +3,7 @@ import { SITE_URL } from '@/lib/utils';
 import { NAV_LINKS } from '@/lib/nav';
 import { listPrompts, listGames, listApks, listBlogs } from '@/lib/queries';
 import { MOCK_PRODUCTS, MOCK_SALES_PAGES } from '@/lib/store/mock-data';
-import { getPublishedStoreProducts } from '@/lib/store/commerce';
+import { getPublishedStoreProducts, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { getPublishedSalesPageSlugs } from '@/lib/store/sales';
 
 export const dynamic = 'force-dynamic';
@@ -24,9 +24,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listBlogs(),
   ]);
 
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
   const [liveProducts, liveSalesPages] = await Promise.all([
-    getPublishedStoreProducts().catch(() => null),
-    getPublishedSalesPageSlugs().catch(() => null),
+    getPublishedStoreProducts().catch((error) => {
+      console.error('Store products were not included in the sitemap:', error);
+      return allowPreviewFallback ? null : [];
+    }),
+    getPublishedSalesPageSlugs().catch((error) => {
+      console.error('Store sales pages were not included in the sitemap:', error);
+      return allowPreviewFallback ? null : [];
+    }),
   ]);
   const productEntries = liveProducts === null
     ? MOCK_PRODUCTS.map((product) => ({ url: `${SITE_URL}/p/${product.slug}`, lastModified: new Date() }))

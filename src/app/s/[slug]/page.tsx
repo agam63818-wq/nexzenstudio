@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Layers3 } from 'lucide-react';
 import Link from 'next/link';
 import { SalesPageSection } from '@/components/store/sales-page-section';
-import { getPublishedStoreProducts, getPublicAssetUrl, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedStoreProducts, getPublicAssetUrl, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 
@@ -15,8 +15,15 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const livePage = await getPublishedSalesPage(slug).catch(() => undefined);
-  const page = livePage === undefined ? getMockSalesPage(slug) : livePage;
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
+  let livePage;
+  try {
+    livePage = await getPublishedSalesPage(slug);
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    livePage = undefined;
+  }
+  const page = livePage === undefined && allowPreviewFallback ? getMockSalesPage(slug) : livePage;
   if (!page) return { title: 'Sales page not found' };
 
   return {
@@ -29,12 +36,26 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function SalesPage({ params }: Params) {
   const { slug } = await params;
-  const livePage = await getPublishedSalesPage(slug).catch(() => undefined);
-  const page = livePage === undefined ? getMockSalesPage(slug) : livePage;
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
+  let livePage;
+  try {
+    livePage = await getPublishedSalesPage(slug);
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    livePage = undefined;
+  }
+  const page = livePage === undefined && allowPreviewFallback ? getMockSalesPage(slug) : livePage;
   if (!page) notFound();
-  const liveProducts = await getPublishedStoreProducts().catch(() => null);
+
+  let liveProducts;
+  try {
+    liveProducts = await getPublishedStoreProducts();
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    liveProducts = null;
+  }
   const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
-  const usingPreview = livePage === undefined;
+  const usingPreview = livePage === undefined || liveProducts === null;
 
   return (
     <section className="relative overflow-hidden bg-space-950">

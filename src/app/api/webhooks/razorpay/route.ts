@@ -9,8 +9,9 @@ export async function POST(request: Request) {
   const signature = request.headers.get('x-razorpay-signature') ?? '';
   const eventId = request.headers.get('x-razorpay-event-id') ?? `body:${sha256Hex(rawBody)}`;
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const testModeKey = process.env.RAZORPAY_KEY_ID;
 
-  if (!webhookSecret || !signature || !safeEqualHex(hmacSha256Hex(webhookSecret, rawBody), signature)) {
+  if (!testModeKey?.startsWith('rzp_test_') || !webhookSecret || !signature || !safeEqualHex(hmacSha256Hex(webhookSecret, rawBody), signature)) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 400 });
   }
 
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, duplicate: result.duplicate });
     }
 
-    if (payload.event === 'refund.created' || payload.event === 'refund.processed') {
+    if (payload.event === 'refund.created' || payload.event === 'refund.processed' || payload.event === 'refund.failed') {
       const refund = payload.payload?.refund?.entity;
       if (!refund?.id || !refund.payment_id || !refund.amount) {
         return NextResponse.json({ error: 'Incomplete refund payload.' }, { status: 400 });
@@ -66,8 +67,9 @@ export async function POST(request: Request) {
         providerPaymentId: refund.payment_id,
         refundReference: refund.id,
         refundAmountPaise: Number(refund.amount),
+        status: payload.event === 'refund.processed' ? 'processed' : payload.event === 'refund.failed' ? 'failed' : 'created',
       });
-      return NextResponse.json({ ok: true, revoked: result.revoked, duplicate: result.duplicate, partial: result.partial });
+      return NextResponse.json({ ok: true, status: result.status, revoked: result.revoked, duplicate: result.duplicate, partial: result.partial });
     }
 
     // Acknowledge unrelated verified Razorpay events without mutating commerce state.

@@ -80,39 +80,14 @@ export async function requestGuestClaim(emailInput: string, requestKey = emailIn
 
 export async function consumeGuestClaim(rawToken: string) {
   if (!rawToken || rawToken.length < 30) throw new Error('Invalid or expired claim link.');
-  const admin = createAdminClient();
-  const now = new Date().toISOString();
-  const { data: token, error } = await admin
-    .from('store_guest_claim_tokens')
-    .update({ consumed_at: now })
-    .eq('token_hash', hashOpaqueToken(rawToken))
-    .is('consumed_at', null)
-    .gt('expires_at', now)
-    .select('id,customer_id')
-    .maybeSingle();
-  if (error || !token) throw new Error('Invalid or expired claim link.');
-
-  const { data: customer, error: customerError } = await admin
-    .from('store_customers')
-    .select('id,user_id,customer_type')
-    .eq('id', token.customer_id)
-    .maybeSingle();
-  if (customerError || !customer || customer.user_id || customer.customer_type !== 'guest') throw new Error('Invalid or expired claim link.');
-
-  await admin
-    .from('store_customers')
-    .update({ email_verified_at: now })
-    .eq('id', token.customer_id)
-    .is('email_verified_at', null);
-
   const rawSession = createOpaqueToken(32);
-  const { error: sessionError } = await admin.from('store_guest_claim_sessions').insert({
-    customer_id: token.customer_id,
-    session_hash: hashOpaqueToken(rawSession),
-    expires_at: toIsoAfterSeconds(guestSessionTtlSeconds()),
+  const admin = createAdminClient();
+  const { error } = await admin.rpc('store_consume_guest_claim', {
+    p_token_hash: hashOpaqueToken(rawToken),
+    p_session_hash: hashOpaqueToken(rawSession),
+    p_session_expires_at: toIsoAfterSeconds(guestSessionTtlSeconds()),
   });
-  if (sessionError) throw sessionError;
-
+  if (error) throw new Error('Invalid or expired claim link.');
   return rawSession;
 }
 

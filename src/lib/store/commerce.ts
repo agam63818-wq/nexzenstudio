@@ -3,10 +3,14 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatINR } from '@/lib/store/mock-data';
-import { normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
+import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 
 const DEFAULT_CURRENCY = 'INR';
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
+
+export function isStorePreviewFallbackAllowed() {
+  return process.env.NODE_ENV !== 'production' && process.env.STORE_ALLOW_MOCK_FALLBACK === 'true';
+}
 
 export type StoreProductRecord = {
   id: string;
@@ -33,6 +37,8 @@ export type StoreProductRecord = {
 type CheckoutInput = {
   items: Array<{ slug: string; quantity?: number }>;
   email?: string;
+  idempotencyKey?: string;
+  rateLimitKey?: string;
 };
 
 type RazorpayPayment = {
@@ -48,6 +54,9 @@ function getRazorpayConfig() {
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
   if (!keyId || !keySecret) {
     throw new Error('Razorpay server environment variables are not configured.');
+  }
+  if (!keyId.startsWith('rzp_test_')) {
+    throw new Error('Razorpay Test Mode is required for this staging checkout.');
   }
   return { keyId, keySecret };
 }
@@ -82,6 +91,26 @@ async function currentUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
   return data.user;
+}
+
+function validateIdempotencyKey(value: string | undefined) {
+  const key = String(value ?? '').trim();
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key)) {
+    throw new Error('A valid checkout idempotency key is required.');
+  }
+  return key;
+}
+
+function checkoutRequestHash(requested: Map<string, number>) {
+  return sha256Hex(JSON.stringify([...requested.entries()].sort(([left], [right]) => left.localeCompare(right))));
+}
+
+function checkoutIdentityHash(identity: string) {
+  return sha256Hex(`checkout-identity:${identity}`);
+}
+
+function checkoutRateKey(identity: string, requestKey: string) {
+  return `checkout:${identity}:${requestKey || 'unknown-client'}`;
 }
 
 const STORE_PRODUCT_COLUMNS = 'id,slug,title,eyebrow,short_description,description,category,price_paise,compare_at_paise,currency,product_kind,format_label,delivery_label,accent,badge,featured,tags,cover_path,status';
@@ -200,6 +229,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     throw new Error('Choose at least one product.');
   }
 
+  const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
   const user = await currentUser();
   if (user && !user.email_confirmed_at) throw new Error('Confirm your account email before purchasing as an authenticated buyer.');
   const email = normalizeEmail(user?.email ?? input.email ?? '');
@@ -212,10 +242,23 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     if (!slug || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
       throw new Error('Invalid product selection.');
     }
-    requested.set(slug, (requested.get(slug) ?? 0) + quantity);
+    const nextQuantity = (requested.get(slug) ?? 0) + quantity;
+    if (nextQuantity > 10) throw new Error('A product quantity cannot exceed 10.');
+    requested.set(slug, nextQuantity);
   }
 
   const admin = createAdminClient();
+  const identity = user?.id ?? email;
+  const requestHash = checkoutRequestHash(requested);
+  const rateKey = checkoutRateKey(identity, input.rateLimitKey ?? 'unknown-client');
+  const { data: rateAllowed, error: rateError } = await admin.rpc('store_consume_guest_claim_rate_limit', {
+    p_key_hash: hashOpaqueToken(rateKey),
+    p_limit: 10,
+    p_window_seconds: 900,
+  });
+  if (rateError) throw rateError;
+  if (rateAllowed !== true) throw new Error('Too many checkout attempts. Please wait before trying again.');
+
   const { data: products, error: productError } = await admin
     .from('store_products')
     .select('id,slug,title,product_kind,price_paise,currency,status')
@@ -227,7 +270,72 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     throw new Error('One or more products are not purchasable in the configured currency.');
   }
 
+  const bundleIds = products.filter((product) => product.product_kind === 'bundle').map((product) => product.id);
+  const { data: componentRows, error: componentError } = bundleIds.length
+    ? await admin
+      .from('store_product_components')
+      .select('bundle_product_id,component_product_id,quantity,sort_order')
+      .in('bundle_product_id', bundleIds)
+      .order('sort_order')
+    : { data: [], error: null };
+  if (componentError) throw componentError;
+
+  const componentIds = [...new Set((componentRows ?? []).map((component) => component.component_product_id))];
+  const { data: componentProducts, error: componentProductsError } = componentIds.length
+    ? await admin.from('store_products').select('id,title,status').in('id', componentIds)
+    : { data: [], error: null };
+  if (componentProductsError) throw componentProductsError;
+  const componentById = new Map((componentProducts ?? []).map((component) => [component.id, component]));
+  const snapshotsByBundle = new Map<string, Array<{ component_product_id: string; title_snapshot: string; quantity: number; sort_order: number }>>();
+  for (const bundleId of bundleIds) {
+    const rows = (componentRows ?? []).filter((component) => component.bundle_product_id === bundleId);
+    if (!rows.length || rows.some((component) => !componentById.get(component.component_product_id) || componentById.get(component.component_product_id)?.status !== 'published')) {
+      throw new Error('One or more bundle components are unavailable.');
+    }
+    snapshotsByBundle.set(bundleId, rows.map((component) => ({
+      component_product_id: component.component_product_id,
+      title_snapshot: componentById.get(component.component_product_id)!.title,
+      quantity: Number(component.quantity),
+      sort_order: Number(component.sort_order),
+    })));
+  }
+
   const customer = await ensureCustomer(email, user?.id);
+  const { data: idempotencyRows, error: idempotencyError } = await admin.rpc('store_claim_checkout_idempotency', {
+    p_identity_hash: checkoutIdentityHash(identity),
+    p_idempotency_key: idempotencyKey,
+    p_request_hash: requestHash,
+    p_ttl_seconds: 900,
+  });
+  if (idempotencyError) throw idempotencyError;
+  const idempotency = Array.isArray(idempotencyRows) ? idempotencyRows[0] : idempotencyRows;
+  if (!idempotency?.state) throw new Error('Checkout idempotency could not be established.');
+  if (idempotency.state === 'conflict') throw new Error('This checkout key was already used for a different cart.');
+  if (idempotency.state === 'in_progress') throw new Error('This checkout request is already in progress.');
+
+  const buildResult = (order: { id: string; provider_order_id: string; total_paise: number; currency: string }) => {
+    const { keyId } = getRazorpayConfig();
+    return {
+      localOrderId: order.id,
+      providerOrderId: order.provider_order_id,
+      amountPaise: Number(order.total_paise),
+      currency: order.currency,
+      keyId,
+      displayAmount: formatINR(Number(order.total_paise)),
+    };
+  };
+
+  if (idempotency?.state === 'existing' && idempotency.order_id) {
+    const { data: existingOrder, error: existingOrderError } = await admin
+      .from('store_orders')
+      .select('id,provider_order_id,total_paise,currency,status')
+      .eq('id', idempotency.order_id)
+      .single();
+    if (existingOrderError) throw existingOrderError;
+    if (!existingOrder.provider_order_id || existingOrder.status === 'failed') throw new Error('The previous checkout attempt failed. Start a new checkout.');
+    return buildResult(existingOrder as { id: string; provider_order_id: string; total_paise: number; currency: string });
+  }
+
   const items = products.map((product) => {
     const quantity = requested.get(product.slug) ?? 1;
     return {
@@ -256,12 +364,35 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     .single();
   if (orderError) throw orderError;
 
-  const { error: itemError } = await admin.from('store_order_items').insert(
+  const { data: bound, error: bindError } = await admin.rpc('store_bind_checkout_idempotency', {
+    p_identity_hash: checkoutIdentityHash(identity),
+    p_idempotency_key: idempotencyKey,
+    p_request_hash: requestHash,
+    p_order_id: order.id,
+  });
+  if (bindError || bound !== true) {
+    await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
+    throw bindError ?? new Error('Checkout idempotency claim was lost before order binding.');
+  }
+
+  const { data: insertedItems, error: itemError } = await admin.from('store_order_items').insert(
     items.map((item) => ({ ...item, order_id: order.id }))
-  );
+  ).select('id,product_id');
   if (itemError) {
     await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
     throw itemError;
+  }
+
+  const componentSnapshots = (insertedItems ?? []).flatMap((item) => (snapshotsByBundle.get(item.product_id) ?? []).map((component) => ({
+    ...component,
+    order_item_id: item.id,
+  })));
+  if (componentSnapshots.length) {
+    const { error: snapshotError } = await admin.from('store_order_item_components').insert(componentSnapshots);
+    if (snapshotError) {
+      await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
+      throw snapshotError;
+    }
   }
 
   try {
@@ -275,23 +406,17 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       }),
     });
 
-    const { error: updateError } = await admin
+    const { data: updatedOrder, error: updateError } = await admin
       .from('store_orders')
       .update({ provider_order_id: razorpayOrder.id })
-      .eq('id', order.id);
+      .eq('id', order.id)
+      .select('id,provider_order_id,total_paise,currency')
+      .single();
     if (updateError) throw updateError;
 
-    const { keyId } = getRazorpayConfig();
-    return {
-      localOrderId: order.id,
-      providerOrderId: razorpayOrder.id,
-      amountPaise: Number(order.total_paise),
-      currency: order.currency,
-      keyId,
-      displayAmount: formatINR(Number(order.total_paise)),
-    };
+    return buildResult(updatedOrder as { id: string; provider_order_id: string; total_paise: number; currency: string });
   } catch (error) {
-    await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
+    await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id).eq('status', 'pending');
     throw error;
   }
 }
@@ -300,104 +425,55 @@ export async function fetchRazorpayPayment(paymentId: string) {
   return razorpayRequest<RazorpayPayment>(`/payments/${encodeURIComponent(paymentId)}`);
 }
 
-async function ensureProductAccess(customerId: string, productId: string, sourceReference: string) {
+export async function grantEntitlement(input: {
+  orderItemId: string | null;
+  paymentId: string | null;
+  customerId: string;
+  productId: string;
+  sourceType: 'purchase' | 'bundle' | 'manual' | 'migration';
+  sourceReference: string;
+  grantKey: string;
+  grantedBy?: string | null;
+  grantReason?: string | null;
+  approvalReference?: string | null;
+  eventSource?: 'order' | 'manual' | 'migration' | 'refund' | 'system' | 'account_link';
+  eventReason?: string;
+  metadata?: Record<string, unknown>;
+}) {
   const admin = createAdminClient();
-  const { data: active, error: activeError } = await admin
-    .from('store_product_access')
-    .select('id,status')
-    .eq('customer_id', customerId)
-    .eq('product_id', productId)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (activeError) throw activeError;
-  if (active) {
-    await admin.from('store_product_access_events').upsert(
-      {
-        event_key: `access-grant:${active.id}:${sourceReference}`,
-        access_id: active.id,
-        action: 'grant',
-        source: 'order',
-        source_reference: sourceReference,
-        reason: 'Verified captured payment',
-      },
-      { onConflict: 'event_key', ignoreDuplicates: true }
-    );
-    return active;
-  }
-
-  const { data: revoked } = await admin
-    .from('store_product_access')
-    .select('id,status')
-    .eq('customer_id', customerId)
-    .eq('product_id', productId)
-    .eq('status', 'revoked')
-    .maybeSingle();
-
-  if (revoked) {
-    const { data, error } = await admin
-      .from('store_product_access')
-      .update({ status: 'active', revoked_at: null, revoked_by: null, revocation_reason: null })
-      .eq('id', revoked.id)
-      .select('id,status')
-      .single();
-    if (error) throw error;
-    await admin.from('store_product_access_events').upsert(
-      {
-        event_key: `access-grant:${data.id}:${sourceReference}`,
-        access_id: data.id,
-        action: 'grant',
-        source: 'order',
-        source_reference: sourceReference,
-        reason: 'Verified captured payment reactivated access',
-      },
-      { onConflict: 'event_key', ignoreDuplicates: true }
-    );
-    return data;
-  }
-
-  const { data, error } = await admin
-    .from('store_product_access')
-    .insert({ customer_id: customerId, product_id: productId, status: 'active' })
-    .select('id,status')
-    .single();
-  if (error && error.code !== '23505') throw error;
-  if (error) {
-    const { data: raced, error: raceError } = await admin
-      .from('store_product_access')
-      .select('id,status')
-      .eq('customer_id', customerId)
-      .eq('product_id', productId)
-      .eq('status', 'active')
-      .single();
-    if (raceError) throw raceError;
-    return raced;
-  }
-
-  await admin.from('store_product_access_events').upsert(
-    {
-      event_key: `access-grant:${data.id}:${sourceReference}`,
-      access_id: data.id,
-      action: 'grant',
-      source: 'order',
-      source_reference: sourceReference,
-      reason: 'Verified captured payment',
-    },
-    { onConflict: 'event_key', ignoreDuplicates: true }
-  );
-  return data;
+  const { data, error } = await admin.rpc('store_grant_entitlement', {
+    p_order_item_id: input.orderItemId,
+    p_payment_id: input.paymentId,
+    p_customer_id: input.customerId,
+    p_product_id: input.productId,
+    p_source_type: input.sourceType,
+    p_source_reference: input.sourceReference,
+    p_grant_key: input.grantKey,
+    p_granted_by: input.grantedBy ?? null,
+    p_grant_reason: input.grantReason ?? null,
+    p_approval_reference: input.approvalReference ?? null,
+    p_event_source: input.eventSource ?? null,
+    p_event_reason: input.eventReason ?? null,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const result = Array.isArray(data) ? data[0] : data;
+  if (!result) throw new Error('Entitlement grant did not return a result.');
+  return result as { entitlement_id: string; access_id: string; active: boolean; created: boolean };
 }
 
-async function targetProductsForOrderItem(item: { product_id: string; product_kind_snapshot: string }) {
-  const admin = createAdminClient();
+async function targetProductsForOrderItem(item: { id: string; product_id: string; product_kind_snapshot: string }) {
   if (item.product_kind_snapshot !== 'bundle') return [{ id: item.product_id, sourceType: 'purchase' as const }];
 
+  const admin = createAdminClient();
   const { data: components, error } = await admin
-    .from('store_product_components')
-    .select('component_product_id')
-    .eq('bundle_product_id', item.product_id)
+    .from('store_order_item_components')
+    .select('component_product_id,quantity,sort_order')
+    .eq('order_item_id', item.id)
     .order('sort_order');
   if (error) throw error;
-  return (components ?? []).map((component) => ({ id: component.component_product_id, sourceType: 'bundle' as const }));
+  if (!components?.length) throw new Error('This order is missing its immutable bundle component snapshot.');
+  return components.map((component) => ({ id: component.component_product_id, sourceType: 'bundle' as const }));
 }
 
 export async function markFailedPayment(input: {
@@ -411,7 +487,7 @@ export async function markFailedPayment(input: {
   const admin = createAdminClient();
   const { data: order, error: orderError } = await admin
     .from('store_orders')
-    .select('id,total_paise,currency')
+    .select('id,total_paise,currency,status')
     .eq('provider_order_id', input.providerOrderId)
     .single();
   if (orderError) throw orderError;
@@ -438,18 +514,32 @@ export async function markFailedPayment(input: {
     }
   }
 
-  const { error: paymentError } = await admin.from('store_payments').upsert({
-    order_id: order.id,
-    provider_order_id: input.providerOrderId,
-    provider_payment_id: input.providerPaymentId,
-    provider_event_id: input.providerEventId ?? null,
-    amount_paise: input.amountPaise,
-    currency: input.currency,
-    status: 'failed',
-    signature_verified: true,
-  }, { onConflict: 'provider_payment_id' });
-  if (paymentError) throw paymentError;
-  const { error: orderUpdateError } = await admin.from('store_orders').update({ status: 'failed' }).eq('id', order.id);
+  const { data: existingPayment, error: existingPaymentError } = await admin
+    .from('store_payments')
+    .select('id,status')
+    .eq('provider_payment_id', input.providerPaymentId)
+    .maybeSingle();
+  if (existingPaymentError) throw existingPaymentError;
+
+  if (!existingPayment || !['verified', 'partially_refunded', 'refunded'].includes(existingPayment.status)) {
+    const { error: paymentError } = await admin.from('store_payments').upsert({
+      order_id: order.id,
+      provider_order_id: input.providerOrderId,
+      provider_payment_id: input.providerPaymentId,
+      provider_event_id: input.providerEventId ?? null,
+      amount_paise: input.amountPaise,
+      currency: input.currency,
+      status: 'failed',
+      signature_verified: false,
+    }, { onConflict: 'provider_payment_id' });
+    if (paymentError) throw paymentError;
+  }
+
+  const { error: orderUpdateError } = await admin
+    .from('store_orders')
+    .update({ status: 'failed' })
+    .eq('id', order.id)
+    .eq('status', 'pending');
   if (orderUpdateError) throw orderUpdateError;
   if (input.providerEventId) {
     const { error: eventUpdateError } = await admin.from('store_payment_events').update({ processed_at: new Date().toISOString() }).eq('provider_event_id', input.providerEventId);
@@ -474,52 +564,10 @@ export async function settleCapturedPayment(input: {
     .eq('provider_order_id', input.providerOrderId)
     .single();
   if (orderError) throw orderError;
-  if (order.status === 'refunded' || order.status === 'cancelled') throw new Error('A refunded or cancelled order cannot grant access again.');
-
+  if (['partially_refunded', 'refunded', 'cancelled'].includes(order.status)) throw new Error('A refunded or cancelled order cannot grant access again.');
   if (Number(order.total_paise) !== input.amountPaise || order.currency !== input.currency) {
     throw new Error('Payment amount or currency does not match the local order.');
   }
-
-  if (input.providerEventId) {
-    const { error: eventError } = await admin.from('store_payment_events').insert({
-      provider_event_id: input.providerEventId,
-      event_type: 'payment.captured',
-      provider_order_id: input.providerOrderId,
-      provider_payment_id: input.providerPaymentId,
-      body_sha256: input.rawBodySha256 ?? sha256Hex(`${input.providerEventId}:${input.providerPaymentId}`),
-    });
-    if (eventError?.code === '23505') {
-      const { data: existingEvent, error: existingEventError } = await admin
-        .from('store_payment_events')
-        .select('processed_at')
-        .eq('provider_event_id', input.providerEventId)
-        .maybeSingle();
-      if (existingEventError) throw existingEventError;
-      if (existingEvent?.processed_at) return { duplicate: true, orderId: order.id };
-    } else if (eventError) {
-      throw eventError;
-    }
-  }
-
-  const { data: payment, error: paymentError } = await admin
-    .from('store_payments')
-    .upsert(
-      {
-        order_id: order.id,
-        provider_order_id: input.providerOrderId,
-        provider_payment_id: input.providerPaymentId,
-        provider_event_id: input.providerEventId ?? null,
-        amount_paise: input.amountPaise,
-        currency: input.currency,
-        status: 'verified',
-        signature_verified: input.signatureVerified,
-        captured_at: new Date().toISOString(),
-      },
-      { onConflict: 'provider_payment_id' }
-    )
-    .select('id')
-    .single();
-  if (paymentError) throw paymentError;
 
   const { data: items, error: itemsError } = await admin
     .from('store_order_items')
@@ -527,151 +575,54 @@ export async function settleCapturedPayment(input: {
     .eq('order_id', order.id);
   if (itemsError) throw itemsError;
 
+  const entitlementItems: Array<{ order_item_id: string; product_id: string; source_type: 'purchase' | 'bundle'; grant_key: string }> = [];
   for (const item of items ?? []) {
     const targets = await targetProductsForOrderItem(item);
     for (const target of targets) {
-      const access = await ensureProductAccess(order.customer_id, target.id, input.providerPaymentId);
-      const grantKey = `${item.id}:${target.id}`;
-      const { error: entitlementError } = await admin.from('store_entitlements').upsert(
-        {
-          order_item_id: item.id,
-          payment_id: payment.id,
-          customer_id: order.customer_id,
-          product_id: target.id,
-          access_id: access.id,
-          source_type: target.sourceType,
-          source_reference: input.providerPaymentId,
-          grant_key: grantKey,
-          status: 'active',
-        },
-        { onConflict: 'grant_key', ignoreDuplicates: true }
-      );
-      if (entitlementError) throw entitlementError;
+      entitlementItems.push({
+        order_item_id: item.id,
+        product_id: target.id,
+        source_type: target.sourceType,
+        grant_key: `${item.id}:${target.id}`,
+      });
     }
   }
 
-  const { error: orderUpdateError } = await admin
-    .from('store_orders')
-    .update({ status: 'paid', paid_at: new Date().toISOString() })
-    .eq('id', order.id);
-  if (orderUpdateError) throw orderUpdateError;
-
-  if (input.providerEventId) {
-    const { error: eventUpdateError } = await admin
-      .from('store_payment_events')
-      .update({ processed_at: new Date().toISOString() })
-      .eq('provider_event_id', input.providerEventId);
-    if (eventUpdateError) throw eventUpdateError;
-  }
-
-  return { duplicate: false, orderId: order.id };
+  const { data, error } = await admin.rpc('store_settle_captured_payment', {
+    p_provider_order_id: input.providerOrderId,
+    p_provider_payment_id: input.providerPaymentId,
+    p_provider_event_id: input.providerEventId ?? null,
+    p_body_sha256: input.rawBodySha256 ?? sha256Hex(`${input.providerEventId ?? 'checkout'}:${input.providerPaymentId}`),
+    p_amount_paise: input.amountPaise,
+    p_currency: input.currency,
+    p_signature_verified: input.signatureVerified,
+    p_items: entitlementItems,
+  });
+  if (error) throw error;
+  const result = (data ?? {}) as { duplicate?: boolean; orderId?: string };
+  return { duplicate: Boolean(result.duplicate), orderId: result.orderId ?? order.id };
 }
 
 export async function revokeEntitlementsForRefund(input: {
   providerPaymentId: string;
   refundReference: string;
   refundAmountPaise: number;
+  status: 'created' | 'processed' | 'failed';
 }) {
-  const admin = createAdminClient();
   if (!Number.isInteger(input.refundAmountPaise) || input.refundAmountPaise <= 0) throw new Error('Refund amount is invalid.');
-  const { data: payment, error: paymentError } = await admin
-    .from('store_payments')
-    .select('id,order_id,amount_paise')
-    .eq('provider_payment_id', input.providerPaymentId)
-    .single();
-  if (paymentError) throw paymentError;
-
-  const { error: refundInsertError } = await admin.from('store_refunds').insert({
-    payment_id: payment.id,
-    provider_refund_id: input.refundReference,
-    amount_paise: input.refundAmountPaise,
-    status: 'processed',
-    processed_at: new Date().toISOString(),
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc('store_record_refund_event', {
+    p_provider_payment_id: input.providerPaymentId,
+    p_provider_refund_id: input.refundReference,
+    p_amount_paise: input.refundAmountPaise,
+    p_status: input.status,
   });
-  if (refundInsertError?.code === '23505') return { revoked: 0, duplicate: true, partial: false };
-  if (refundInsertError) throw refundInsertError;
-
-  const { data: previousRefunds, error: refundsError } = await admin
-    .from('store_refunds')
-    .select('amount_paise')
-    .eq('payment_id', payment.id)
-    .eq('status', 'processed');
-  if (refundsError) throw refundsError;
-  const refundedTotal = (previousRefunds ?? []).reduce((total, refund) => total + Number(refund.amount_paise), 0);
-  const isFullRefund = refundedTotal >= Number(payment.amount_paise);
-
-  if (!isFullRefund) {
-    const { error } = await admin.from('store_payments').update({ status: 'partially_refunded' }).eq('id', payment.id);
-    if (error) throw error;
-    const { error: orderError } = await admin.from('store_orders').update({ status: 'partially_refunded' }).eq('id', payment.order_id);
-    if (orderError) throw orderError;
-    return { revoked: 0, duplicate: false, partial: true };
-  }
-
-  const { data: entitlements, error: entitlementError } = await admin
-    .from('store_entitlements')
-    .select('id,customer_id,product_id,access_id')
-    .eq('payment_id', payment.id)
-    .eq('status', 'active');
-  if (entitlementError) throw entitlementError;
-
-  for (const entitlement of entitlements ?? []) {
-    const { error } = await admin
-      .from('store_entitlements')
-      .update({
-        status: 'revoked',
-        revoked_at: new Date().toISOString(),
-        revocation_reason: 'Verified full Razorpay refund',
-      })
-      .eq('id', entitlement.id)
-      .eq('status', 'active');
-    if (error) throw error;
-
-    const { count, error: remainingError } = await admin
-      .from('store_entitlements')
-      .select('id', { count: 'exact', head: true })
-      .eq('customer_id', entitlement.customer_id)
-      .eq('product_id', entitlement.product_id)
-      .eq('status', 'active');
-    if (remainingError) throw remainingError;
-
-    if (!count) {
-      const { error: accessError } = await admin
-        .from('store_product_access')
-        .update({
-          status: 'revoked',
-          revoked_at: new Date().toISOString(),
-          revocation_reason: 'No remaining active entitlement after full refund',
-        })
-        .eq('id', entitlement.access_id)
-        .eq('status', 'active');
-      if (accessError) throw accessError;
-
-      const { error: eventError } = await admin.from('store_product_access_events').upsert(
-        {
-          event_key: `access-revoke:${entitlement.id}:${input.refundReference}`,
-          access_id: entitlement.access_id,
-          action: 'revoke',
-          source: 'refund',
-          source_reference: input.refundReference,
-          reason: 'No remaining active entitlement after full refund',
-        },
-        { onConflict: 'event_key', ignoreDuplicates: true }
-      );
-      if (eventError) throw eventError;
-    }
-  }
-
-  const { error: paymentUpdateError } = await admin
-    .from('store_payments')
-    .update({ status: 'refunded', refunded_at: new Date().toISOString() })
-    .eq('id', payment.id);
-  if (paymentUpdateError) throw paymentUpdateError;
-  const { error: orderUpdateError } = await admin
-    .from('store_orders')
-    .update({ status: 'refunded' })
-    .eq('id', payment.order_id);
-  if (orderUpdateError) throw orderUpdateError;
-
-  return { revoked: entitlements?.length ?? 0, duplicate: false, partial: false };
+  if (error) throw error;
+  const result = (data ?? {}) as { revoked?: number; duplicate?: boolean; partial?: boolean; status?: string };
+  return {
+    revoked: Number(result.revoked ?? 0),
+    duplicate: Boolean(result.duplicate),
+    partial: Boolean(result.partial),
+    status: result.status ?? input.status,
+  };
 }

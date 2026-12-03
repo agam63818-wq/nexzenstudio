@@ -9,10 +9,14 @@ export async function POST(request: Request) {
       items?: Array<{ slug?: string; quantity?: number }>;
       email?: string;
     };
+    const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const clientKey = forwardedFor || request.headers.get('x-real-ip') || 'unknown-client';
 
     const result = await createCheckoutOrder({
       items: (body.items ?? []).map((item) => ({ slug: String(item.slug ?? ''), quantity: item.quantity })),
       email: body.email,
+      idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
+      rateLimitKey: clientKey,
     });
 
     return NextResponse.json(result, { status: 201 });

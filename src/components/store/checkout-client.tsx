@@ -22,9 +22,10 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
     setMessage('Creating a secure order from the current product price…');
 
     try {
+      const idempotencyKey = crypto.randomUUID();
       const orderResponse = await fetch('/api/store/checkout/create-order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email }),
       });
       const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; currency?: string; keyId?: string };

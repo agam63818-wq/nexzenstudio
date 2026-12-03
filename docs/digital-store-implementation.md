@@ -29,6 +29,9 @@ This branch now contains the server-side commerce vertical slice and its prepare
 - Protected download route that performs a fresh entitlement check and creates a five-minute private Storage signed URL.
 - Prepared `0013_store_access_storage.sql` with unified customers, access, claim tokens/sessions, storage buckets and restrictive policies.
 - Prepared `0014_store_payments_entitlements.sql` with orders, immutable order-item snapshots, verified payments, idempotent webhook events, partial/full refund records and entitlements.
+- Prepared staging-only `0015_store_commerce_hardening.sql` with multiple payment attempts per provider order, immutable bundle-component snapshots, checkout idempotency/rate limiting, atomic captured-payment settlement, entitlement/access grant and revoke RPCs, refund `created`/`processed`/`failed` recovery, monotonic state triggers, scanner-safe guest claim consumption and transactional sales-page block replacement.
+- Buyer `/auth/login` supports password login, email-confirmed signup, safe callback redirects and guest-to-account library linking.
+- Mock catalog fallback is opt-in through `STORE_ALLOW_MOCK_FALLBACK=true` outside production; production sitemap failures never emit mock products or sales pages.
 
 ## Deliberate security boundaries
 
@@ -44,8 +47,9 @@ This branch now contains the server-side commerce vertical slice and its prepare
 2. Explain and reconcile the missing `0009`; do not fabricate a replacement migration or mark it applied without exact evidence.
 3. Validate the final migration sequence in an independently provisioned staging project. No Supabase staging branch is currently available for this project.
 4. Review and approve the final SQL, Storage bucket policy, auth email configuration and server-side admin upload action.
-5. Configure the variables in `.env.example`, Razorpay webhook URL `/api/webhooks/razorpay`, and webhook events for captured payments plus refund-created/refund-processed events.
+5. Configure the server-only variables in `.env.example` with Razorpay Test Mode values, the Razorpay webhook URL `/api/webhooks/razorpay`, and webhook events for captured/failed payments plus refund-created/refund-processed/refund-failed events. Do not configure `rzp_live_*` keys for this staging release.
 6. Apply only through the approved migration process, then create/verify catalog data, delivery rows and at least one buyer-only file item for each paid product.
+7. Run the staged regression matrix: failed then captured attempts on one provider order, duplicate checkout keys, refund lifecycle/retry, duplicate bundle grants, full refund access recomputation, guest-link scanner/expiry/single-use behavior, buyer signup/login/linking, private download authorization and sales-page rollback behavior.
 
 ## Verification status
 
@@ -55,6 +59,7 @@ Run locally after installing dependencies and configuring a staging environment:
 npm run lint
 npx tsc --noEmit
 npm run build
+node --test tests/*.mjs
 git diff --check
 ```
 

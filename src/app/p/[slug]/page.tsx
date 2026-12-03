@@ -7,7 +7,7 @@ import { DeliveryItemViewer } from '@/components/store/delivery-item-viewer';
 import { ProductCard } from '@/components/store/product-card';
 import { ProductVisual } from '@/components/store/product-visual';
 import { StoreHeader } from '@/components/store/store-header';
-import { getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 
 interface Params {
@@ -16,8 +16,15 @@ interface Params {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const liveProduct = await getPublishedStoreProduct(slug).catch(() => undefined);
-  const product = liveProduct === undefined ? getMockProduct(slug) : liveProduct;
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
+  let liveProduct;
+  try {
+    liveProduct = await getPublishedStoreProduct(slug);
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    liveProduct = undefined;
+  }
+  const product = liveProduct === undefined && allowPreviewFallback ? getMockProduct(slug) : liveProduct;
   if (!product) return { title: 'Product not found' };
 
   return {
@@ -34,14 +41,23 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Params) {
   const { slug } = await params;
-  const liveProduct = await getPublishedStoreProduct(slug).catch(() => undefined);
-  const product = liveProduct === undefined ? getMockProduct(slug) : liveProduct;
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
+  let liveProduct;
+  try {
+    liveProduct = await getPublishedStoreProduct(slug);
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    liveProduct = undefined;
+  }
+  const product = liveProduct === undefined && allowPreviewFallback ? getMockProduct(slug) : liveProduct;
   if (!product) notFound();
 
   const isLiveProduct = 'short_description' in product;
   const previewItems = isLiveProduct ? await getPublicDeliveryPreviews(product.id).catch(() => []) : [];
   const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path)) : product;
-  const relatedCatalog = isLiveProduct ? (await getPublishedStoreProducts().catch(() => [])).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path))) : MOCK_PRODUCTS;
+  const relatedCatalog = isLiveProduct
+    ? (await getPublishedStoreProducts()).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path)))
+    : MOCK_PRODUCTS;
   const related = relatedCatalog.filter((item) => item.id !== displayProduct.id).slice(0, 2);
 
   return (

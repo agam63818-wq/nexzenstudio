@@ -91,22 +91,24 @@ export async function saveSalesPage(formData: FormData): Promise<void> {
       pageId = data.id;
     }
 
-    const { error: clearError } = await admin.from('store_sales_page_blocks').delete().eq('page_id', pageId);
-    if (clearError) throw clearError;
+    const allProductSlugs = [...new Set(blocks.flatMap((block) => block.productSlugs))];
+    const { data: products, error: productError } = allProductSlugs.length
+      ? await admin.from('store_products').select('id,slug').in('slug', allProductSlugs).eq('status', 'published')
+      : { data: [], error: null };
+    if (productError) throw productError;
+    if (!products || products.length !== allProductSlugs.length) throw new Error('Every sales-page product must be published before it can be linked.');
+    const productIdsBySlug = new Map(products.map((product) => [product.slug, product.id]));
+    const blockPayload = blocks.map((block) => ({
+      block_type: block.type,
+      content: block.content,
+      product_ids: block.productSlugs.map((slug) => productIdsBySlug.get(slug)).filter((id): id is string => Boolean(id)),
+    }));
 
-    for (const [index, block] of blocks.entries()) {
-      const { data: savedBlock, error: blockError } = await admin.from('store_sales_page_blocks').insert({ page_id: pageId, sort_order: index, block_type: block.type, content: block.content }).select('id').single();
-      if (blockError) throw blockError;
-      if (block.productSlugs.length) {
-        if (block.type !== 'product_grid') throw new Error('Only product grid blocks may link products.');
-        const { data: products, error: productError } = await admin.from('store_products').select('id,slug').in('slug', block.productSlugs).eq('status', 'published');
-        if (productError) throw productError;
-        if (!products || products.length !== block.productSlugs.length) throw new Error('Every sales-page product must be published before it can be linked.');
-        const bySlug = new Map(products.map((product) => [product.slug, product.id]));
-        const { error: linkError } = await admin.from('store_sales_page_block_products').insert(block.productSlugs.map((productSlug, productIndex) => ({ block_id: savedBlock.id, product_id: bySlug.get(productSlug), sort_order: productIndex })));
-        if (linkError) throw linkError;
-      }
-    }
+    const { error: replaceError } = await admin.rpc('store_replace_sales_page_blocks', {
+      p_page_id: pageId,
+      p_blocks: blockPayload,
+    });
+    if (replaceError) throw replaceError;
 
     revalidateStore();
     redirect(`/admin/store/pages/${pageId}?saved=1`);

@@ -2,56 +2,9 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireStoreAdmin, errorMessage, formString } from '@/lib/store/admin';
+import { grantEntitlement } from '@/lib/store/commerce';
 import { isValidEmail, normalizeEmail } from '@/lib/store/security';
-
-async function ensureAccess(admin: SupabaseClient, customerId: string, productId: string) {
-  const { data: activeAccess, error: activeError } = await admin
-    .from('store_product_access')
-    .select('id')
-    .eq('customer_id', customerId)
-    .eq('product_id', productId)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (activeError) throw activeError;
-  if (activeAccess) return activeAccess.id;
-
-  const { data: revokedAccess, error: revokedError } = await admin
-    .from('store_product_access')
-    .select('id')
-    .eq('customer_id', customerId)
-    .eq('product_id', productId)
-    .eq('status', 'revoked')
-    .maybeSingle();
-  if (revokedError) throw revokedError;
-  if (revokedAccess) {
-    const { error } = await admin
-      .from('store_product_access')
-      .update({ status: 'active', revoked_at: null, revoked_by: null, revocation_reason: null })
-      .eq('id', revokedAccess.id);
-    if (error) throw error;
-    return revokedAccess.id;
-  }
-
-  const { data: createdAccess, error: createError } = await admin
-    .from('store_product_access')
-    .insert({ customer_id: customerId, product_id: productId, status: 'active' })
-    .select('id')
-    .single();
-  if (!createError) return createdAccess.id;
-  if (createError.code !== '23505') throw createError;
-
-  const { data: racedAccess, error: raceError } = await admin
-    .from('store_product_access')
-    .select('id')
-    .eq('customer_id', customerId)
-    .eq('product_id', productId)
-    .eq('status', 'active')
-    .single();
-  if (raceError) throw raceError;
-  return racedAccess.id;
-}
 
 export async function grantStoreAccess(formData: FormData) {
   try {
@@ -114,40 +67,23 @@ export async function grantStoreAccess(formData: FormData) {
     const reference = sourceType === 'migration' ? approvalReference : `manual-${randomUUID()}`;
     let recorded = 0;
     for (const target of targets) {
-      const accessId = await ensureAccess(admin, customerId, target.id);
       const grantKey = `${sourceType}:${customerId}:${target.id}:${reference}`;
-      const { error: entitlementError } = await admin.from('store_entitlements').insert({
-        order_item_id: null,
-        payment_id: null,
-        customer_id: customerId,
-        product_id: target.id,
-        access_id: accessId,
-        source_type: target.sourceType,
-        source_reference: reference,
-        grant_key: grantKey,
-        granted_by: user.id,
-        grant_reason: reason,
-        approval_reference: sourceType === 'migration' ? approvalReference : null,
-        status: 'active',
+      const result = await grantEntitlement({
+        orderItemId: null,
+        paymentId: null,
+        customerId,
+        productId: target.id,
+        sourceType: target.sourceType,
+        sourceReference: reference,
+        grantKey,
+        grantedBy: user.id,
+        grantReason: reason,
+        approvalReference: sourceType === 'migration' ? approvalReference : null,
+        eventSource: sourceType as 'manual' | 'migration',
+        eventReason: reason,
+        metadata: { email_normalized: email, grant_key: grantKey, selected_product_slug: productSlug },
       });
-      if (entitlementError?.code === '23505') continue;
-      if (entitlementError) throw entitlementError;
-      recorded += 1;
-
-      const { error: eventError } = await admin.from('store_product_access_events').upsert(
-        {
-          event_key: `access-grant:${accessId}:${grantKey}`,
-          access_id: accessId,
-          action: 'grant',
-          actor_user_id: user.id,
-          source: sourceType,
-          source_reference: reference,
-          reason,
-          metadata: { email_normalized: email, grant_key: grantKey, selected_product_slug: productSlug },
-        },
-        { onConflict: 'event_key', ignoreDuplicates: true }
-      );
-      if (eventError) throw eventError;
+      if (result.created) recorded += 1;
     }
 
     revalidatePath('/admin/store/orders');
@@ -167,16 +103,13 @@ export async function revokeStoreEntitlement(entitlementId: string, reason: stri
     if (entitlementError) throw entitlementError;
     if (!entitlement) throw new Error('Active entitlement was not found.');
 
-    const { error } = await admin.from('store_entitlements').update({ status: 'revoked', revoked_at: new Date().toISOString(), revoked_by: user.id, revocation_reason: cleanReason }).eq('id', entitlement.id).eq('status', 'active');
-    if (error) throw error;
-    const { count, error: remainingError } = await admin.from('store_entitlements').select('id', { count: 'exact', head: true }).eq('customer_id', entitlement.customer_id).eq('product_id', entitlement.product_id).eq('status', 'active');
-    if (remainingError) throw remainingError;
-    if (!count) {
-      const { error: accessError } = await admin.from('store_product_access').update({ status: 'revoked', revoked_at: new Date().toISOString(), revoked_by: user.id, revocation_reason: cleanReason }).eq('id', entitlement.access_id).eq('status', 'active');
-      if (accessError) throw accessError;
-      const { error: eventError } = await admin.from('store_product_access_events').insert({ event_key: `access-revoke:${entitlement.id}:manual:${Date.now()}`, access_id: entitlement.access_id, action: 'revoke', actor_user_id: user.id, source: 'manual', source_reference: entitlement.id, reason: cleanReason });
-      if (eventError) throw eventError;
-    }
+    const { data: revokeResult, error: revokeError } = await admin.rpc('store_revoke_entitlement', {
+      p_entitlement_id: entitlement.id,
+      p_actor_user_id: user.id,
+      p_reason: cleanReason,
+    });
+    if (revokeError) throw revokeError;
+    if (!revokeResult) throw new Error('Entitlement revocation did not return a result.');
     revalidatePath('/admin/store/orders');
     revalidatePath('/my-purchases');
     return { ok: true, message: 'Entitlement revoked and access recomputed.' };

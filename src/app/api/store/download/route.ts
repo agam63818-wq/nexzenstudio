@@ -37,15 +37,13 @@ export async function GET(request: Request) {
     if (itemError) throw itemError;
     if (!item) return NextResponse.json({ error: 'Delivery item not found.' }, { status: 404 });
 
-    const { data: access, error: accessError } = await admin
-      .from('store_product_access')
-      .select('id')
-      .eq('customer_id', customerId)
-      .eq('product_id', item.product_id)
-      .eq('status', 'active')
-      .maybeSingle();
+    const [{ data: access, error: accessError }, { data: entitlement, error: entitlementError }] = await Promise.all([
+      admin.from('store_product_access').select('id').eq('customer_id', customerId).eq('product_id', item.product_id).eq('status', 'active').maybeSingle(),
+      admin.from('store_entitlements').select('id').eq('customer_id', customerId).eq('product_id', item.product_id).eq('status', 'active').maybeSingle(),
+    ]);
     if (accessError) throw accessError;
-    if (!access) return NextResponse.json({ error: 'Purchase access is required.' }, { status: 403 });
+    if (entitlementError) throw entitlementError;
+    if (!access || !entitlement) return NextResponse.json({ error: 'Purchase access is required.' }, { status: 403 });
 
     if (item.item_type === 'link' || item.item_type === 'embed') {
       if (!item.external_url) return NextResponse.json({ error: 'This delivery link is not configured.' }, { status: 404 });

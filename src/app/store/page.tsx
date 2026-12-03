@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Compass, ShieldCheck, Sparkles } from 'lucide-react';
 import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
-import { getPublishedStoreProducts, getPublicAssetUrl, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedStoreProducts, getPublicAssetUrl, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { ProductCard } from '@/components/store/product-card';
 import { ProductGrid } from '@/components/store/product-grid';
 import { StoreHeader } from '@/components/store/store-header';
@@ -17,7 +17,14 @@ export const dynamic = 'force-dynamic';
 const CATEGORIES = ['All products', 'Creator systems', 'AI workflows', 'Visual assets', 'Content strategy'];
 
 export default async function StorePage() {
-  const liveProducts = await getPublishedStoreProducts().catch(() => null);
+  const allowPreviewFallback = isStorePreviewFallbackAllowed();
+  let liveProducts;
+  try {
+    liveProducts = await getPublishedStoreProducts();
+  } catch (error) {
+    if (!allowPreviewFallback) throw error;
+    liveProducts = null;
+  }
   const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
   const featuredProduct = products.find((product) => product.featured) ?? products[0];
   const supportingProducts = featuredProduct ? products.filter((product) => product.id !== featuredProduct.id) : [];
