@@ -413,6 +413,127 @@ $$;
 revoke all on function store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) to service_role;
 
+-- Failed-payment bookkeeping follows the same order -> payment lock order as
+-- captured settlement and refund processing. Keeping the event, payment and
+-- pending-order transition in one transaction avoids the direct client writes
+-- deadlocking against a concurrent captured-payment webhook.
+create or replace function store_record_failed_payment(
+  p_provider_order_id text,
+  p_provider_payment_id text,
+  p_provider_event_id text,
+  p_body_sha256 text,
+  p_amount_paise bigint,
+  p_currency text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  order_row store_orders%rowtype;
+  payment_row store_payments%rowtype;
+  event_row store_payment_events%rowtype;
+  payment_is_settled boolean := false;
+begin
+  if nullif(trim(coalesce(p_provider_order_id, '')), '') is null
+     or nullif(trim(coalesce(p_provider_payment_id, '')), '') is null
+     or p_amount_paise is null
+     or p_amount_paise <= 0
+     or p_currency is null
+     or length(coalesce(p_body_sha256, '')) <> 64 then
+    raise exception 'Invalid failed payment input';
+  end if;
+
+  select * into order_row
+  from store_orders
+  where provider_order_id = p_provider_order_id
+  for update;
+  if not found then
+    raise exception 'Local order for provider order was not found';
+  end if;
+  if order_row.total_paise <> p_amount_paise or order_row.currency <> p_currency then
+    raise exception 'Failed payment does not match the local order';
+  end if;
+
+  if p_provider_event_id is not null then
+    select * into event_row
+    from store_payment_events
+    where provider_event_id = p_provider_event_id
+    for update;
+
+    if found then
+      if event_row.provider_order_id is distinct from p_provider_order_id
+         or event_row.provider_payment_id is distinct from p_provider_payment_id
+         or event_row.body_sha256 is distinct from p_body_sha256 then
+        raise exception 'Payment event identity does not match the stored event';
+      end if;
+      if event_row.processed_at is not null then
+        return jsonb_build_object('duplicate', true, 'orderId', order_row.id);
+      end if;
+    else
+      insert into store_payment_events (
+        provider_event_id, event_type, provider_order_id,
+        provider_payment_id, body_sha256
+      )
+      values (
+        p_provider_event_id, 'payment.failed', p_provider_order_id,
+        p_provider_payment_id, p_body_sha256
+      );
+    end if;
+  end if;
+
+  select * into payment_row
+  from store_payments
+  where provider_payment_id = p_provider_payment_id
+  for update;
+
+  if found then
+    if payment_row.order_id <> order_row.id
+       or payment_row.provider_order_id <> p_provider_order_id
+       or payment_row.amount_paise <> p_amount_paise
+       or payment_row.currency <> p_currency then
+      raise exception 'Payment identity does not match the local order';
+    end if;
+
+    payment_is_settled := payment_row.status in ('verified', 'partially_refunded', 'refunded');
+    if not payment_is_settled then
+      update store_payments
+      set provider_event_id = coalesce(p_provider_event_id, provider_event_id),
+          status = 'failed',
+          signature_verified = false
+      where id = payment_row.id;
+    end if;
+  else
+    insert into store_payments (
+      order_id, provider_order_id, provider_payment_id, provider_event_id,
+      amount_paise, currency, status, signature_verified
+    )
+    values (
+      order_row.id, p_provider_order_id, p_provider_payment_id, p_provider_event_id,
+      p_amount_paise, p_currency, 'failed', false
+    );
+  end if;
+
+  if not payment_is_settled and order_row.status = 'pending' then
+    update store_orders
+    set status = 'failed'
+    where id = order_row.id;
+  end if;
+
+  if p_provider_event_id is not null then
+    update store_payment_events
+    set processed_at = coalesce(processed_at, now())
+    where provider_event_id = p_provider_event_id;
+  end if;
+
+  return jsonb_build_object('duplicate', false, 'orderId', order_row.id);
+end;
+$$;
+
+revoke all on function store_record_failed_payment(text, text, text, text, bigint, text) from public, anon, authenticated;
+grant execute on function store_record_failed_payment(text, text, text, text, bigint, text) to service_role;
+
 -- Captured payment settlement, payment-event bookkeeping, entitlement grants and
 -- order transition share one transaction. The JSON payload is built from the
 -- immutable order-item/component snapshot by server-only code and is checked

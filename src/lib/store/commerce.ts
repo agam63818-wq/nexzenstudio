@@ -485,67 +485,18 @@ export async function markFailedPayment(input: {
   currency: string;
 }) {
   const admin = createAdminClient();
-  const { data: order, error: orderError } = await admin
-    .from('store_orders')
-    .select('id,total_paise,currency,status')
-    .eq('provider_order_id', input.providerOrderId)
-    .single();
-  if (orderError) throw orderError;
-  if (Number(order.total_paise) !== input.amountPaise || order.currency !== input.currency) throw new Error('Failed payment does not match the local order.');
-
-  if (input.providerEventId) {
-    const { error: eventError } = await admin.from('store_payment_events').insert({
-      provider_event_id: input.providerEventId,
-      event_type: 'payment.failed',
-      provider_order_id: input.providerOrderId,
-      provider_payment_id: input.providerPaymentId,
-      body_sha256: input.rawBodySha256 ?? sha256Hex(`${input.providerEventId}:${input.providerPaymentId}`),
-    });
-    if (eventError?.code === '23505') {
-      const { data: existingEvent, error: existingEventError } = await admin
-        .from('store_payment_events')
-        .select('processed_at')
-        .eq('provider_event_id', input.providerEventId)
-        .maybeSingle();
-      if (existingEventError) throw existingEventError;
-      if (existingEvent?.processed_at) return { duplicate: true, orderId: order.id };
-    } else if (eventError) {
-      throw eventError;
-    }
-  }
-
-  const { data: existingPayment, error: existingPaymentError } = await admin
-    .from('store_payments')
-    .select('id,status')
-    .eq('provider_payment_id', input.providerPaymentId)
-    .maybeSingle();
-  if (existingPaymentError) throw existingPaymentError;
-
-  if (!existingPayment || !['verified', 'partially_refunded', 'refunded'].includes(existingPayment.status)) {
-    const { error: paymentError } = await admin.from('store_payments').upsert({
-      order_id: order.id,
-      provider_order_id: input.providerOrderId,
-      provider_payment_id: input.providerPaymentId,
-      provider_event_id: input.providerEventId ?? null,
-      amount_paise: input.amountPaise,
-      currency: input.currency,
-      status: 'failed',
-      signature_verified: false,
-    }, { onConflict: 'provider_payment_id' });
-    if (paymentError) throw paymentError;
-  }
-
-  const { error: orderUpdateError } = await admin
-    .from('store_orders')
-    .update({ status: 'failed' })
-    .eq('id', order.id)
-    .eq('status', 'pending');
-  if (orderUpdateError) throw orderUpdateError;
-  if (input.providerEventId) {
-    const { error: eventUpdateError } = await admin.from('store_payment_events').update({ processed_at: new Date().toISOString() }).eq('provider_event_id', input.providerEventId);
-    if (eventUpdateError) throw eventUpdateError;
-  }
-  return { duplicate: false, orderId: order.id };
+  const { data, error } = await admin.rpc('store_record_failed_payment', {
+    p_provider_order_id: input.providerOrderId,
+    p_provider_payment_id: input.providerPaymentId,
+    p_provider_event_id: input.providerEventId ?? null,
+    p_body_sha256: input.rawBodySha256 ?? sha256Hex(`${input.providerEventId ?? 'webhook'}:${input.providerPaymentId}`),
+    p_amount_paise: input.amountPaise,
+    p_currency: input.currency,
+  });
+  if (error) throw error;
+  const result = (data ?? {}) as { duplicate?: boolean; orderId?: string };
+  if (!result.orderId) throw new Error('Failed payment bookkeeping did not return an order.');
+  return { duplicate: Boolean(result.duplicate), orderId: result.orderId };
 }
 
 export async function settleCapturedPayment(input: {

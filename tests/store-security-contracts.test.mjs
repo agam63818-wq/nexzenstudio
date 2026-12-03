@@ -37,8 +37,9 @@ test('one Razorpay order supports multiple payment attempts without provider-ord
   assert.match(migration, /drop constraint if exists store_payments_order_id_provider_order_id_key/);
   assert.match(migration, /store_payments_order_provider_idx/);
   assert.match(payments, /provider_payment_id text unique/);
-  assert.match(commerce, /failed-then-successful payment retry|store_settle_captured_payment/);
-  assert.match(commerce, /status: 'failed'/);
+  assert.match(commerce, /store_record_failed_payment/);
+  assert.match(migration, /create or replace function store_record_failed_payment/);
+  assert.match(commerce, /store_settle_captured_payment/);
   assert.match(migration, /old\.status = 'failed' and new\.status in \('paid', 'cancelled'\)/);
 });
 
