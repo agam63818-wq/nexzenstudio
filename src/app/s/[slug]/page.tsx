@@ -3,15 +3,20 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Layers3 } from 'lucide-react';
 import Link from 'next/link';
 import { SalesPageSection } from '@/components/store/sales-page-section';
+import { getPublishedStoreProducts, getPublicAssetUrl, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 
 interface Params {
   params: Promise<{ slug: string }>;
 }
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const page = getMockSalesPage(slug);
+  const livePage = await getPublishedSalesPage(slug).catch(() => undefined);
+  const page = livePage === undefined ? getMockSalesPage(slug) : livePage;
   if (!page) return { title: 'Sales page not found' };
 
   return {
@@ -24,8 +29,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function SalesPage({ params }: Params) {
   const { slug } = await params;
-  const page = getMockSalesPage(slug);
+  const livePage = await getPublishedSalesPage(slug).catch(() => undefined);
+  const page = livePage === undefined ? getMockSalesPage(slug) : livePage;
   if (!page) notFound();
+  const liveProducts = await getPublishedStoreProducts().catch(() => null);
+  const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
+  const usingPreview = livePage === undefined;
 
   return (
     <section className="relative overflow-hidden bg-space-950">
@@ -33,16 +42,16 @@ export default async function SalesPage({ params }: Params) {
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Link href="/store" className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-white"><ArrowLeft size={14} /> Back to store</Link>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><Layers3 size={12} className="text-neon-purple" /> Curated sales page preview <ExternalLink size={12} /></div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><Layers3 size={12} className="text-neon-purple" /> Curated sales page <ExternalLink size={12} /></div>
         </div>
 
         <div className="space-y-16 sm:space-y-20">
-          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={MOCK_PRODUCTS} />)}
+          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={products} />)}
         </div>
 
         <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-600">
           <span>NexZen Studio · Digital products for creators</span>
-          <span>Phase 1 visual skeleton · No live payment processing</span>
+          <span>{usingPreview ? 'Preview catalog fallback' : 'Published sales page · Verified checkout'}</span>
         </div>
       </div>
     </section>

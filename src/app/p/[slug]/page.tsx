@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
+import type { MockProduct } from '@/lib/store/mock-data';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Check, LockKeyhole, Share2, Sparkles } from 'lucide-react';
-import { BuyButton } from '@/components/store/buy-button';
 import { DeliveryItemViewer } from '@/components/store/delivery-item-viewer';
 import { ProductCard } from '@/components/store/product-card';
 import { ProductVisual } from '@/components/store/product-visual';
 import { StoreHeader } from '@/components/store/store-header';
+import { getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, storeProductToMockProduct } from '@/lib/store/commerce';
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 
 interface Params {
@@ -15,16 +16,17 @@ interface Params {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const product = getMockProduct(slug);
+  const liveProduct = await getPublishedStoreProduct(slug).catch(() => undefined);
+  const product = liveProduct === undefined ? getMockProduct(slug) : liveProduct;
   if (!product) return { title: 'Product not found' };
 
   return {
     title: product.title,
-    description: product.shortDescription,
+    description: 'shortDescription' in product ? product.shortDescription : product.short_description ?? undefined,
     alternates: { canonical: `/p/${product.slug}` },
     openGraph: {
       title: product.title,
-      description: product.shortDescription,
+      description: 'shortDescription' in product ? product.shortDescription : product.short_description ?? undefined,
       type: 'website',
     },
   };
@@ -32,10 +34,15 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Params) {
   const { slug } = await params;
-  const product = getMockProduct(slug);
+  const liveProduct = await getPublishedStoreProduct(slug).catch(() => undefined);
+  const product = liveProduct === undefined ? getMockProduct(slug) : liveProduct;
   if (!product) notFound();
 
-  const related = MOCK_PRODUCTS.filter((item) => item.id !== product.id).slice(0, 2);
+  const isLiveProduct = 'short_description' in product;
+  const previewItems = isLiveProduct ? await getPublicDeliveryPreviews(product.id).catch(() => []) : [];
+  const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path)) : product;
+  const relatedCatalog = isLiveProduct ? (await getPublishedStoreProducts().catch(() => [])).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path))) : MOCK_PRODUCTS;
+  const related = relatedCatalog.filter((item) => item.id !== displayProduct.id).slice(0, 2);
 
   return (
     <section className="relative overflow-hidden">
@@ -46,36 +53,36 @@ export default async function ProductPage({ params }: Params) {
         <div className="mt-7 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <Link href="/store" className="transition hover:text-white">Digital Store</Link>
           <span>/</span>
-          <span className="text-slate-300">{product.title}</span>
+          <span className="text-slate-300">{displayProduct.title}</span>
         </div>
 
         <div className="mt-6 grid gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:items-start">
-          <ProductVisual product={product} />
+          <ProductVisual product={displayProduct} />
 
           <div className="rounded-[2rem] border border-white/10 bg-space-900/75 p-6 shadow-glass-lg backdrop-blur-xl sm:p-8">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-neon-purple/25 bg-neon-purple/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-neon-purple"><Sparkles size={12} /> {product.eyebrow}</span>
-              {product.badge && <span className="rounded-full border border-neon-cyan/25 bg-neon-cyan/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-neon-cyan">{product.badge}</span>}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-neon-purple/25 bg-neon-purple/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-neon-purple"><Sparkles size={12} /> {displayProduct.eyebrow}</span>
+              {displayProduct.badge && <span className="rounded-full border border-neon-cyan/25 bg-neon-cyan/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-neon-cyan">{displayProduct.badge}</span>}
             </div>
-            <h1 className="mt-5 font-display text-4xl font-black leading-[1.02] tracking-[-0.04em] text-white sm:text-5xl">{product.title}</h1>
-            <p className="mt-5 text-base leading-relaxed text-slate-400">{product.description}</p>
+            <h1 className="mt-5 font-display text-4xl font-black leading-[1.02] tracking-[-0.04em] text-white sm:text-5xl">{displayProduct.title}</h1>
+            <p className="mt-5 text-base leading-relaxed text-slate-400">{displayProduct.description}</p>
 
             <div className="mt-7 flex flex-wrap items-end justify-between gap-5 border-y border-white/10 py-5">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">One-time access</p>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-display text-3xl font-black text-white">{formatINR(product.pricePaise)}</span>
-                  {product.compareAtPaise && <span className="text-sm text-slate-600 line-through">{formatINR(product.compareAtPaise)}</span>}
+                  <span className="font-display text-3xl font-black text-white">{formatINR(displayProduct.pricePaise)}</span>
+                  {displayProduct.compareAtPaise && <span className="text-sm text-slate-600 line-through">{formatINR(displayProduct.compareAtPaise)}</span>}
                 </div>
               </div>
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400">{product.format}</span>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-400">{displayProduct.format}</span>
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <BuyButton product={product} />
+              <Link href={`/checkout?product=${encodeURIComponent(displayProduct.slug)}`} className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 text-sm font-bold text-white shadow-neon-md transition hover:shadow-neon-lg"><LockKeyhole size={15} /> Buy securely</Link>
               <Link href="#delivery" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/15 px-4 text-sm font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/10"><ArrowUpRight size={15} /> See delivery</Link>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-600">Phase 1 preview: this button presents the checkout handoff only. Verified payments and access are intentionally scheduled for Phase 5.</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.</p>
 
             <div className="mt-7 flex flex-wrap gap-2">
               <button type="button" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"><Share2 size={13} /> Share product</button>
@@ -89,7 +96,7 @@ export default async function ProductPage({ params }: Params) {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neon-cyan">Inside the product</p>
             <h2 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">A clear path from idea to output.</h2>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {product.includes.map((item) => (
+              {displayProduct.includes.map((item) => (
                 <div key={item} className="flex gap-3 rounded-2xl border border-white/10 bg-black/10 p-4">
                   <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-400/10 text-emerald-300"><Check size={14} /></span>
                   <p className="text-sm leading-relaxed text-slate-300">{item}</p>
@@ -97,12 +104,12 @@ export default async function ProductPage({ params }: Params) {
               ))}
             </div>
             <div className="mt-7 flex flex-wrap gap-2">
-              {product.tags.map((tag) => <span key={tag} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-500">#{tag}</span>)}
+              {displayProduct.tags.map((tag) => <span key={tag} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-500">#{tag}</span>)}
             </div>
           </section>
 
           <section id="delivery" className="scroll-mt-28">
-            <DeliveryItemViewer product={product} />
+            <DeliveryItemViewer product={displayProduct} />
           </section>
         </div>
 
@@ -111,14 +118,14 @@ export default async function ProductPage({ params }: Params) {
             <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-neon-purple/25 blur-[80px]" />
             <div className="relative grid gap-8 lg:grid-cols-[1fr_0.7fr] lg:items-center">
               <div>
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-neon-purple"><LockKeyhole size={12} /> Phase 1 checkout preview</span>
-                <h2 className="mt-4 font-display text-3xl font-bold text-white sm:text-4xl">The handoff is designed. Payments come next.</h2>
-                <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-400">This visual skeleton confirms the product-to-checkout journey without pretending a payment succeeded. Razorpay verification, orders and entitlements are intentionally not connected in this phase.</p>
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-neon-purple"><LockKeyhole size={12} /> Verified checkout</span>
+                <h2 className="mt-4 font-display text-3xl font-bold text-white sm:text-4xl">Private access, after verified payment.</h2>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-400">Razorpay handles the payment form. The server verifies the signature, amount, currency and captured status before your library access is created.</p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-space-950/60 p-5">
-                <div className="flex items-center justify-between text-xs text-slate-500"><span>Order preview</span><span className="text-amber-200">Not live</span></div>
-                <div className="mt-4 flex items-center justify-between gap-3"><span className="text-sm font-medium text-white">{product.title}</span><span className="font-display font-bold text-white">{formatINR(product.pricePaise)}</span></div>
-                <div className="mt-4 border-t border-white/10 pt-4"><div className="flex items-center justify-between text-xs text-slate-500"><span>Secure access</span><span className="text-slate-300">Planned</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full w-1/3 rounded-full bg-neon-gradient" /></div></div>
+                <div className="flex items-center justify-between text-xs text-slate-500"><span>Order status</span><span className="text-emerald-200">Server verified</span></div>
+                <div className="mt-4 flex items-center justify-between gap-3"><span className="text-sm font-medium text-white">{displayProduct.title}</span><span className="font-display font-bold text-white">{formatINR(displayProduct.pricePaise)}</span></div>
+                <div className="mt-4 border-t border-white/10 pt-4"><div className="flex items-center justify-between text-xs text-slate-500"><span>Download links</span><span className="text-slate-300">Short-lived</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full w-full rounded-full bg-neon-gradient" /></div></div>
                 <Link href="/store" className="tap-target mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 text-sm font-semibold text-slate-200 transition hover:bg-white/10"><ArrowLeft size={15} /> Back to store</Link>
               </div>
             </div>

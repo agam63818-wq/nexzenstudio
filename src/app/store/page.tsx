@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Compass, ShieldCheck, Sparkles } from 'lucide-react';
 import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
+import { getPublishedStoreProducts, getPublicAssetUrl, storeProductToMockProduct } from '@/lib/store/commerce';
 import { ProductCard } from '@/components/store/product-card';
 import { ProductGrid } from '@/components/store/product-grid';
 import { StoreHeader } from '@/components/store/store-header';
@@ -11,11 +12,17 @@ export const metadata: Metadata = {
   description: 'Focused digital tools, prompt systems and creator resources from NexZen Studio.',
 };
 
+export const dynamic = 'force-dynamic';
+
 const CATEGORIES = ['All products', 'Creator systems', 'AI workflows', 'Visual assets', 'Content strategy'];
 
-export default function StorePage() {
-  const featuredProduct = MOCK_PRODUCTS.find((product) => product.featured) ?? MOCK_PRODUCTS[0];
-  const supportingProducts = MOCK_PRODUCTS.filter((product) => product.id !== featuredProduct.id);
+export default async function StorePage() {
+  const liveProducts = await getPublishedStoreProducts().catch(() => null);
+  const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
+  const featuredProduct = products.find((product) => product.featured) ?? products[0];
+  const supportingProducts = featuredProduct ? products.filter((product) => product.id !== featuredProduct.id) : [];
+  const usingPreviewCatalog = liveProducts === null;
+
 
   return (
     <section className="relative overflow-hidden">
@@ -42,7 +49,7 @@ export default function StorePage() {
           </div>
 
           <div className="mt-7">
-            <ProductCard product={featuredProduct} featured />
+            {featuredProduct ? <ProductCard product={featuredProduct} featured /> : <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center text-sm text-slate-500">No published products are available yet.</div>}
           </div>
         </div>
 
@@ -52,7 +59,7 @@ export default function StorePage() {
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-neon-cyan">More signal</p>
               <h2 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Build your own toolkit</h2>
             </div>
-            <span className="hidden text-xs text-slate-600 sm:block">{MOCK_PRODUCTS.length} preview products</span>
+            <span className="hidden text-xs text-slate-600 sm:block">{products.length} {usingPreviewCatalog ? 'preview products' : 'published products'}</span>
           </div>
           <ProductGrid products={supportingProducts} />
         </section>

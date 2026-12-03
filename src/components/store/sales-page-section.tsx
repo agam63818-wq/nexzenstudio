@@ -19,7 +19,7 @@ export function SalesPageSection({ block, products }: { block: MockSalesPageBloc
             <Link href="#collection" className="tap-target inline-flex items-center gap-2 rounded-full bg-neon-gradient px-5 font-bold text-white shadow-neon-md transition hover:shadow-neon-lg">
               Explore the collection <ArrowRight size={16} />
             </Link>
-            <span className="inline-flex items-center rounded-full border border-white/10 px-4 text-xs text-slate-500">3 independent products</span>
+            <span className="inline-flex items-center rounded-full border border-white/10 px-4 text-xs text-slate-500">{products.length} independent products</span>
           </div>
         </div>
         {heroProduct && <ProductVisual product={heroProduct} />}

@@ -18,6 +18,8 @@ export interface MockProduct {
   includes: string[];
   deliveryItems: string[];
   tags: string[];
+  coverUrl?: string;
+
 }
 
 export type MockSalesPageBlock =
