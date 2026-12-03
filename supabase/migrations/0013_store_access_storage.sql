@@ -15,10 +15,13 @@ create table store_product_access (
   granted_at timestamptz not null default now(),
   revoked_at timestamptz,
   granted_by uuid references auth.users(id) on delete set null,
+  revoked_by uuid references auth.users(id) on delete set null,
+  grant_note text,
+  revocation_reason text,
   created_at timestamptz not null default now(),
   constraint store_product_access_revocation_check check (
     (status = 'active' and revoked_at is null)
-    or (status in ('revoked', 'expired'))
+    or (status in ('revoked', 'expired') and revoked_at is not null)
   )
 );
 
@@ -32,15 +35,51 @@ create index store_product_access_user_idx
 create index store_product_access_product_idx
   on store_product_access (product_id, status);
 
+create table store_product_access_events (
+  id uuid primary key default gen_random_uuid(),
+  access_id uuid not null references store_product_access(id) on delete restrict,
+  action text not null check (action in ('grant', 'revoke', 'expire')),
+  actor_user_id uuid references auth.users(id) on delete set null,
+  source text not null check (source in ('manual', 'order', 'migration', 'refund', 'system')),
+  source_reference text,
+  reason text,
+  metadata jsonb not null default '{}'::jsonb
+    check (jsonb_typeof(metadata) = 'object'),
+  created_at timestamptz not null default now()
+);
+
+create index store_access_events_access_idx
+  on store_product_access_events (access_id, created_at desc);
+
+create index store_access_events_source_idx
+  on store_product_access_events (source, source_reference);
+
 alter table store_product_access enable row level security;
+alter table store_product_access_events enable row level security;
 
 create policy store_product_access_buyer_read
 on store_product_access for select to authenticated
 using (user_id = auth.uid() and status = 'active');
 
-create policy store_product_access_admin_all
-on store_product_access for all to authenticated
+create policy store_product_access_admin_read
+on store_product_access for select to authenticated
+using (is_admin());
+
+create policy store_product_access_admin_insert
+on store_product_access for insert to authenticated
+with check (is_admin());
+
+create policy store_product_access_admin_update
+on store_product_access for update to authenticated
 using (is_admin()) with check (is_admin());
+
+create policy store_access_events_admin_read
+on store_product_access_events for select to authenticated
+using (is_admin());
+
+create policy store_access_events_admin_insert
+on store_product_access_events for insert to authenticated
+with check (is_admin());
 
 create policy store_delivery_items_public_preview
 on store_product_delivery_items for select to public

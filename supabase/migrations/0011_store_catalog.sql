@@ -19,6 +19,7 @@ create table store_products (
   currency text not null default 'INR' check (currency ~ '^[A-Z]{3}$'),
   compare_at_paise bigint check (compare_at_paise is null or compare_at_paise >= price_paise),
   accent text not null default 'violet' check (accent in ('violet', 'cyan', 'pink', 'gold')),
+  product_kind text not null default 'single' check (product_kind in ('single', 'bundle')),
   badge text,
   featured boolean not null default false,
   tags text[] not null default '{}'::text[],
@@ -40,6 +41,20 @@ create index store_products_status_published_idx
 
 create index store_products_category_idx
   on store_products (category);
+
+create table store_product_components (
+  bundle_product_id uuid not null references store_products(id) on delete restrict,
+  component_product_id uuid not null references store_products(id) on delete restrict,
+  sort_order integer not null default 0 check (sort_order >= 0),
+  quantity integer not null default 1 check (quantity > 0),
+  created_at timestamptz not null default now(),
+  primary key (bundle_product_id, component_product_id),
+  unique (bundle_product_id, sort_order),
+  constraint store_product_components_not_self check (bundle_product_id <> component_product_id)
+);
+
+create index store_product_components_component_idx
+  on store_product_components (component_product_id);
 
 create table store_product_features (
   id uuid primary key default gen_random_uuid(),
@@ -104,6 +119,7 @@ before update on store_product_delivery_items
 for each row execute function store_touch_updated_at();
 
 alter table store_products enable row level security;
+alter table store_product_components enable row level security;
 alter table store_product_features enable row level security;
 alter table store_product_delivery_items enable row level security;
 
@@ -113,6 +129,24 @@ using (status = 'published');
 
 create policy store_products_admin_all
 on store_products for all to authenticated
+using (is_admin()) with check (is_admin());
+
+create policy store_product_components_public_read
+on store_product_components for select to public
+using (
+  exists (
+    select 1
+    from store_products bundle
+    join store_products component on component.id = store_product_components.component_product_id
+    where bundle.id = store_product_components.bundle_product_id
+      and bundle.product_kind = 'bundle'
+      and bundle.status = 'published'
+      and component.status = 'published'
+  )
+);
+
+create policy store_product_components_admin_all
+on store_product_components for all to authenticated
 using (is_admin()) with check (is_admin());
 
 create policy store_product_features_public_read
