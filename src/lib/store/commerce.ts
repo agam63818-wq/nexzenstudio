@@ -5,6 +5,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { formatINR } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
+import { calculateCouponDiscount } from '@/lib/store/rules';
+
+export { calculateCouponDiscount } from '@/lib/store/rules';
 
 const DEFAULT_CURRENCY = 'INR';
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
@@ -191,14 +194,6 @@ async function assertSalesPageCheckoutContext(
   if (linkedProductIds.size !== productIds.length) {
     throw new Error('One or more products are no longer available through this sales page.');
   }
-}
-
-export function calculateCouponDiscount(coupon: Pick<StoreCouponRecord, 'discount_type' | 'discount_value' | 'min_subtotal_paise'>, subtotalPaise: number) {
-  if (!Number.isInteger(subtotalPaise) || subtotalPaise <= 0 || subtotalPaise < Number(coupon.min_subtotal_paise)) return 0;
-  const discount = coupon.discount_type === 'percent'
-    ? Math.floor((subtotalPaise * Number(coupon.discount_value)) / 100)
-    : Math.min(subtotalPaise, Number(coupon.discount_value));
-  return discount > 0 && discount < subtotalPaise ? discount : 0;
 }
 
 function checkoutIdentityHash(identity: string) {
@@ -439,34 +434,11 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   const customer = await ensureCustomer(email, user?.id);
   let coupon: StoreCouponRecord | null = null;
   let discountPaise = 0;
-  if (couponCode) {
-    const { data: couponRow, error: couponError } = await admin
-      .from('store_coupons')
-      .select('id,code,discount_type,discount_value,min_subtotal_paise,max_redemptions,redeemed_count,product_id,starts_at,expires_at,status')
-      .eq('code', couponCode)
-      .eq('status', 'active')
-      .maybeSingle();
-    if (couponError) throw couponError;
-    if (!couponRow) throw new Error('Coupon is invalid, paused or expired.');
-    const activeCoupon = couponRow as StoreCouponRecord;
-    coupon = activeCoupon;
-    const now = Date.now();
-    if (activeCoupon.starts_at && new Date(activeCoupon.starts_at).getTime() > now) throw new Error('Coupon is not active yet.');
-    if (activeCoupon.expires_at && new Date(activeCoupon.expires_at).getTime() <= now) throw new Error('Coupon has expired.');
-    if (activeCoupon.max_redemptions !== null && Number(activeCoupon.redeemed_count) >= Number(activeCoupon.max_redemptions)) throw new Error('Coupon redemption limit has been reached.');
-    if (activeCoupon.product_id && !products.some((product) => product.id === activeCoupon.product_id)) throw new Error('Coupon does not apply to this product.');
-    const previousUse = await admin
-      .from('store_coupon_redemptions')
-      .select('order_id')
-      .eq('coupon_id', activeCoupon.id)
-      .eq('customer_id', customer.id)
-      .maybeSingle();
-    if (previousUse.error) throw previousUse.error;
-    if (previousUse.data) throw new Error('This coupon has already been used for this customer.');
-    const subtotalForCoupon = products.reduce((sum, product) => sum + Number(product.price_paise) * (requested.get(product.slug) ?? 1), 0);
-    discountPaise = calculateCouponDiscount(activeCoupon, subtotalForCoupon);
-    if (!discountPaise) throw new Error('Coupon conditions are not met for this order.');
-  }
+
+  // Claim the idempotency key before checking mutable coupon redemption state.
+  // A retry of a successful coupon checkout must return its original provider
+  // order instead of being rejected because the coupon is now reserved or
+  // exhausted. The first request still performs every coupon check below.
   const { data: idempotencyRows, error: idempotencyError } = await admin.rpc('store_claim_checkout_idempotency', {
     p_identity_hash: checkoutIdentityHash(identity),
     p_idempotency_key: idempotencyKey,
@@ -499,8 +471,40 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       .eq('id', idempotency.order_id)
       .single();
     if (existingOrderError) throw existingOrderError;
-    if (!existingOrder.provider_order_id || existingOrder.status === 'failed') throw new Error('The previous checkout attempt failed. Start a new checkout.');
+    if (!existingOrder.provider_order_id) {
+      throw new Error(existingOrder.status === 'pending' ? 'The previous checkout request is still in progress. Try again shortly.' : 'The previous checkout attempt failed. Start a new checkout.');
+    }
+    if (existingOrder.status === 'failed') throw new Error('The previous checkout attempt failed. Start a new checkout.');
     return buildResult(existingOrder as { id: string; provider_order_id: string; total_paise: number; currency: string });
+  }
+
+  if (couponCode) {
+    const { data: couponRow, error: couponError } = await admin
+      .from('store_coupons')
+      .select('id,code,discount_type,discount_value,min_subtotal_paise,max_redemptions,redeemed_count,product_id,starts_at,expires_at,status')
+      .eq('code', couponCode)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (couponError) throw couponError;
+    if (!couponRow) throw new Error('Coupon is invalid, paused or expired.');
+    const activeCoupon = couponRow as StoreCouponRecord;
+    coupon = activeCoupon;
+    const now = Date.now();
+    if (activeCoupon.starts_at && new Date(activeCoupon.starts_at).getTime() > now) throw new Error('Coupon is not active yet.');
+    if (activeCoupon.expires_at && new Date(activeCoupon.expires_at).getTime() <= now) throw new Error('Coupon has expired.');
+    if (activeCoupon.max_redemptions !== null && Number(activeCoupon.redeemed_count) >= Number(activeCoupon.max_redemptions)) throw new Error('Coupon redemption limit has been reached.');
+    if (activeCoupon.product_id && !products.some((product) => product.id === activeCoupon.product_id)) throw new Error('Coupon does not apply to this product.');
+    const previousUse = await admin
+      .from('store_coupon_redemptions')
+      .select('order_id')
+      .eq('coupon_id', activeCoupon.id)
+      .eq('customer_id', customer.id)
+      .maybeSingle();
+    if (previousUse.error) throw previousUse.error;
+    if (previousUse.data) throw new Error('This coupon has already been used for this customer.');
+    const subtotalForCoupon = products.reduce((sum, product) => sum + Number(product.price_paise) * (requested.get(product.slug) ?? 1), 0);
+    discountPaise = calculateCouponDiscount(activeCoupon, subtotalForCoupon);
+    if (!discountPaise) throw new Error('Coupon conditions are not met for this order.');
   }
 
   const items = products.map((product) => {

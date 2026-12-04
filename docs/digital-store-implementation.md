@@ -18,8 +18,10 @@ This branch now contains the server-side commerce vertical slice and its prepare
 - Authenticated and guest library access in `/my-purchases`, including preserved access to archived products.
 - Admin product CRUD and publish/archive/delete safeguards in the store product manager. Deletes are rejected when order, entitlement, access, bundle or sales-page references exist.
 - Structured no-code sales-page drafts with validated block content, explicit published-product links and separate publish/archive actions.
-- Page-aware checkout links preserve the originating sales-page slug; the server requires that page to be currently published, contain a product-grid block, and link every requested product. Direct `/p/[slug]` checkout remains page-independent.
+- Page-aware checkout links preserve the originating sales-page slug; the server requires that page to be currently published, contain a product-grid block, and link every requested product. Direct `/p/[slug]` checkout remains page-independent, and the public page renderer filters hero/collection data to that page’s explicit product links.
+- Coupon checkout retries claim idempotency before mutable redemption checks, so replaying a successful coupon checkout returns the original provider order instead of failing because the coupon is now reserved or exhausted.
 - Server-controlled admin asset upload route and UI: public cover/social assets accept images only; paid delivery uploads accept the private allowlist and can only target buyer-only file items. Replacements and unreferenced product deletion attempt cleanup only within product-scoped paths; database deletion is not rolled back by a Storage cleanup outage.
+- Guest claim requests look up only existing guest customers; they do not create rows for arbitrary email probes or disclose already-linked account ownership through a different success path.
 - Audited manual and approved migration grants with server-side admin checks, reasons, references, access events and refund-safe revocation.
 - Guest claim flow:
   - email ownership is verified by a one-time email link;

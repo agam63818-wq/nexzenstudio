@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireStoreAdmin, revalidateStore, formBoolean, formInteger, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
+import { isManagedProductPath } from '@/lib/store/rules';
 
 export type StoreActionResult = { ok: boolean; message: string };
 
@@ -89,10 +90,6 @@ async function productIdFromValue(admin: SupabaseClient, value: string) {
   const { data: bySlug, error: slugError } = await admin.from('store_products').select('id,slug,status').eq('slug', value).maybeSingle();
   if (slugError) throw slugError;
   return bySlug;
-}
-
-function isManagedProductPath(path: string, productId: string, prefix: 'public' | 'private') {
-  return path.startsWith(`products/${productId}/${prefix}/`) && !path.includes('..') && !path.startsWith('/');
 }
 
 function isManagedPrivatePath(path: string, productId: string) {

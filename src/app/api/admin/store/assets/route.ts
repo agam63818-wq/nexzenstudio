@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { requireStoreAdmin, revalidateStore } from '@/lib/store/admin';
+import { isManagedProductPath } from '@/lib/store/rules';
 
 export const runtime = 'nodejs';
 
@@ -19,10 +20,6 @@ const EXTENSIONS: Record<string, string> = {
   'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'video/mp4': 'mp4', 'video/quicktime': 'mov',
 };
-
-function isManagedProductPath(path: string | null | undefined, productId: string, prefix: 'public' | 'private') {
-  return Boolean(path && path.startsWith(`products/${productId}/${prefix}/`) && !path.includes('..') && !path.startsWith('/'));
-}
 
 export async function POST(request: Request) {
   let cleanupUploadedObject: (() => Promise<unknown>) | null = null;

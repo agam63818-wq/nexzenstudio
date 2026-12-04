@@ -20,7 +20,8 @@ No production Supabase object, production setting, production row, Storage bucke
 - The Preview deployment for `cc0642d` completed successfully, including Vercel Preview Comments with no unresolved feedback.
 - The connected Supabase project was inspected only through read-only operations.
 - Added `tests/store-compatibility-contracts.test.mjs`, a local static guard for CMS non-interference, server-side ON/OFF gating, and private Storage boundaries.
-- The latest local contract suite reports **25 passed, 5 explicitly skipped, 0 failed**; the five skips are the documented real-database/provider/Auth/Storage tracks below. The exact validation commands and result are recorded in §6.4.
+- The latest local suite reports **31 passed, 5 explicitly skipped, 0 failed**; the five skips are the documented real-database/provider/Auth/Storage tracks below. The exact validation commands and result are recorded in §6.4.
+- The final review added deterministic coupon math, sales-page link-isolation, managed-path, coupon-idempotency ordering, and guest-claim enumeration regression coverage. These local checks do not substitute for blocked isolated-staging verification.
 - Local syntax/static checks, TypeScript, lint, production build, and `git diff --check` remain required release checks; none substitutes for the blocked isolated-staging verification.
 
 ### P0 blockers before a real Store staging run
@@ -424,8 +425,8 @@ The two prior local hardening blockers were reviewed and resolved in the prepare
 - `npm run lint` — passed.
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed; Next.js emitted only the existing edge-runtime static-generation warning.
-- `node --test tests/*.mjs` — **25 passed, 5 explicitly skipped** for unavailable live staging/provider fixtures, 0 failed.
-- `node --check tests/store-security-contracts.test.mjs`, `node --check tests/store-operations-contracts.test.mjs`, `node --check tests/store-compatibility-contracts.test.mjs`, and `node --check tests/store-sales-page-gating.test.mjs` — passed.
+- `node --test tests/*.mjs` — **31 passed, 5 explicitly skipped** for unavailable live staging/provider fixtures, 0 failed.
+- `node --check tests/store-security-contracts.test.mjs`, `node --check tests/store-operations-contracts.test.mjs`, `node --check tests/store-compatibility-contracts.test.mjs`, `node --check tests/store-sales-page-gating.test.mjs`, and `node --check tests/store-behavior.test.mjs` — passed.
 - Static migration security scan — passed for exactly 13 Store `SECURITY DEFINER` functions, each with the pinned path and no unqualified `store_*` body reference.
 - `git diff --check` — passed for the working-tree patch.
 - A standalone PostgreSQL parser (`pglast`) accepted all six Store migration files (0011–0016); no `psql`/PostgreSQL execution was available and no SQL was sent to Supabase. The parser does not validate PL/pgSQL function bodies, extension/schema compatibility, migration ordering against the remote ledger, or runtime constraints; isolated PostgreSQL staging remains required.

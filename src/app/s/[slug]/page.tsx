@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { SalesPageSection } from '@/components/store/sales-page-section';
 import { StoreEventTracker } from '@/components/store/store-event-tracker';
 import { getPublishedStoreProducts, getPublicAssetUrl, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
+import { selectSalesPageProducts } from '@/lib/store/rules';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 
@@ -55,7 +56,11 @@ export default async function SalesPage({ params }: Params) {
     if (!allowPreviewFallback) throw error;
     liveProducts = null;
   }
-  const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
+  const linkedSlugs = [...new Set(page.blocks.flatMap((block) => block.type === 'product_grid' ? block.productSlugs : []))];
+  const products = selectSalesPageProducts(
+    liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path))),
+    linkedSlugs,
+  );
   const usingPreview = livePage === undefined || liveProducts === null;
 
   return (

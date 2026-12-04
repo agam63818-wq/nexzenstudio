@@ -2,7 +2,6 @@ import 'server-only';
 
 import { cookies } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { ensureCustomer } from '@/lib/store/commerce';
 import {
   createOpaqueToken,
   guestClaimTtlSeconds,
@@ -56,7 +55,17 @@ export async function requestGuestClaim(emailInput: string, requestKey = emailIn
   if (rateError) throw rateError;
   if (rateAllowed !== true) throw new Error('Please wait before requesting another library link.');
 
-  const customer = await ensureCustomer(email);
+  // Look up only an existing guest customer. Do not create rows for arbitrary
+  // email probes, and treat an already-linked account exactly like an unknown
+  // address so the endpoint cannot enumerate account ownership.
+  const { data: customer, error: customerError } = await admin
+    .from('store_customers')
+    .select('id,user_id,customer_type')
+    .eq('email_normalized', email)
+    .maybeSingle();
+  if (customerError) throw customerError;
+  if (!customer || customer.user_id || customer.customer_type !== 'guest') return;
+
   const { count, error: countError } = await admin
     .from('store_product_access')
     .select('id', { count: 'exact', head: true })
