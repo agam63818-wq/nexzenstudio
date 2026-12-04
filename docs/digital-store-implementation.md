@@ -18,7 +18,8 @@ This branch now contains the server-side commerce vertical slice and its prepare
 - Authenticated and guest library access in `/my-purchases`, including preserved access to archived products.
 - Admin product CRUD and publish/archive/delete safeguards in the store product manager. Deletes are rejected when order, entitlement, access, bundle or sales-page references exist.
 - Structured no-code sales-page drafts with validated block content, explicit published-product links and separate publish/archive actions.
-- Server-controlled admin asset upload route and UI: public cover/social assets accept images only; paid delivery uploads accept the private allowlist and can only target buyer-only file items.
+- Page-aware checkout links preserve the originating sales-page slug; the server requires that page to be currently published, contain a product-grid block, and link every requested product. Direct `/p/[slug]` checkout remains page-independent.
+- Server-controlled admin asset upload route and UI: public cover/social assets accept images only; paid delivery uploads accept the private allowlist and can only target buyer-only file items. Replacements and unreferenced product deletion attempt cleanup only within product-scoped paths; database deletion is not rolled back by a Storage cleanup outage.
 - Audited manual and approved migration grants with server-side admin checks, reasons, references, access events and refund-safe revocation.
 - Guest claim flow:
   - email ownership is verified by a one-time email link;
@@ -36,7 +37,7 @@ This branch now contains the server-side commerce vertical slice and its prepare
 ## Deliberate security boundaries
 
 - No browser insert/update policies exist for orders, payments, webhook events or entitlements.
-- Paid files are expected in `store-private`; the migration grants no authenticated Storage write policy. A future admin upload action must validate file type/path and use the service-role client.
+- Paid files are expected in `store-private`; the migration grants no authenticated Storage write policy. The implemented admin upload route validates product-scoped paths, MIME/size policy and buyer-only file targets, then uses the server-only service-role client.
 - Public covers/previews belong in `store-public`; existing free-resource storage and `resources.file_url` are not changed.
 - `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, the claim pepper and email-provider key are server-only. Only `RAZORPAY_KEY_ID` is sent to the checkout browser.
 - The payment success callback is not authorization. Authorization comes from verified provider data and active entitlement rows.
@@ -46,7 +47,7 @@ This branch now contains the server-side commerce vertical slice and its prepare
 1. Obtain a project-owner/Supabase CLI or Dashboard schema-only export of `public` and `storage` plus the exact remote migration artifacts/checksums for `0005`–`0010`.
 2. Explain and reconcile the missing `0009`; do not fabricate a replacement migration or mark it applied without exact evidence.
 3. Validate the final migration sequence in an independently provisioned staging project. No Supabase staging branch is currently available for this project.
-4. Review and approve the final SQL, Storage bucket policy, auth email configuration and server-side admin upload action.
+4. Review and approve the final SQL, Storage bucket policy, auth email configuration and the implemented server-side admin upload action.
 5. Configure the server-only variables in `.env.example` with Razorpay Test Mode values, the Razorpay webhook URL `/api/webhooks/razorpay`, and webhook events for captured/failed payments plus refund-created/refund-processed/refund-failed events. Do not configure `rzp_live_*` keys for this staging release.
 6. Apply only through the approved migration process, then create/verify catalog data, delivery rows and at least one buyer-only file item for each paid product.
 7. Run the staged regression matrix: failed then captured attempts on one provider order, duplicate checkout keys, refund lifecycle/retry, duplicate bundle grants, full refund access recomputation, guest-link scanner/expiry/single-use behavior, buyer signup/login/linking, private download authorization and sales-page rollback behavior.

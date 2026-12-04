@@ -69,7 +69,7 @@ export default async function SalesPage({ params }: Params) {
         </div>
 
         <div className="space-y-16 sm:space-y-20">
-          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={products} />)}
+          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={products} salesPageSlug={page.slug} />)}
         </div>
 
         <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-600">

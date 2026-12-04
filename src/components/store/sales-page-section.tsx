@@ -4,7 +4,7 @@ import type { MockProduct, MockSalesPageBlock } from '@/lib/store/mock-data';
 import { ProductCard } from './product-card';
 import { ProductVisual } from './product-visual';
 
-export function SalesPageSection({ block, products }: { block: MockSalesPageBlock; products: MockProduct[] }) {
+export function SalesPageSection({ block, products, salesPageSlug }: { block: MockSalesPageBlock; products: MockProduct[]; salesPageSlug?: string }) {
   if (block.type === 'hero') {
     const heroProduct = products[0];
     return (
@@ -52,7 +52,7 @@ export function SalesPageSection({ block, products }: { block: MockSalesPageBloc
           <p className="max-w-sm text-sm leading-relaxed text-slate-500 sm:text-right">{block.description}</p>
         </div>
         <div className="grid gap-5 lg:grid-cols-3">
-          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} ctaLabel="Buy now" />)}
+          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} ctaLabel="Buy now" salesPageSlug={salesPageSlug} />)}
         </div>
       </section>
     );

@@ -20,8 +20,17 @@ async function sendClaimEmail(email: string, rawToken: string) {
   const from = process.env.STORE_EMAIL_FROM;
   if (!apiKey || !from) throw new Error('Guest claim email delivery is not configured.');
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:5000';
-  const claimUrl = `${baseUrl.replace(/\/$/, '')}/api/store/guest/claim?token=${encodeURIComponent(rawToken)}`;
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!baseUrl) throw new Error('NEXT_PUBLIC_SITE_URL is required for guest claim email delivery.');
+  let parsedBaseUrl: URL;
+  try {
+    parsedBaseUrl = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(parsedBaseUrl.protocol)) throw new Error();
+    if (process.env.NODE_ENV === 'production' && parsedBaseUrl.protocol !== 'https:') throw new Error();
+  } catch {
+    throw new Error('NEXT_PUBLIC_SITE_URL must be a valid HTTP(S) URL; production guest-claim links require HTTPS.');
+  }
+  const claimUrl = `${parsedBaseUrl.toString().replace(/\/$/, '')}/api/store/guest/claim?token=${encodeURIComponent(rawToken)}`;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },

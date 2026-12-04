@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { hashOpaqueToken } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent, type StoreAnalyticsEventType } from '@/lib/store/analytics';
 
 export const runtime = 'nodejs';
@@ -19,6 +20,13 @@ export async function POST(request: Request) {
     const eventType = body.eventType as StoreAnalyticsEventType;
     if (!EVENT_TYPES.has(eventType)) return NextResponse.json({ ok: false }, { status: 400 });
     const admin = createAdminClient();
+    const requestVisitorHash = visitorHash(request);
+    const { data: rateAllowed, error: rateError } = await admin.rpc('store_consume_guest_claim_rate_limit', {
+      p_key_hash: hashOpaqueToken(`analytics:${requestVisitorHash}`),
+      p_limit: 60,
+      p_window_seconds: 300,
+    });
+    if (rateError || rateAllowed !== true) return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     let productId: string | null = null;
     let pageId: string | null = null;
 
@@ -37,8 +45,8 @@ export async function POST(request: Request) {
     if (eventType === 'product_view' && !productId) return NextResponse.json({ ok: true }, { status: 202 });
     if (eventType === 'sales_page_view' && !pageId) return NextResponse.json({ ok: true }, { status: 202 });
 
-    await recordStoreAnalyticsEvent({ eventType, visitorHash: visitorHash(request), productId, pageId });
-    return new NextResponse(null, { status: 204 });
+    await recordStoreAnalyticsEvent({ eventType, visitorHash: requestVisitorHash, productId, pageId });
+    return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     // Analytics must never turn a product page or checkout into a failure path.
     console.warn('Store analytics event was not recorded:', error instanceof Error ? error.message : error);

@@ -60,6 +60,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ title: item.title, content: item.text_content ?? '' }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     if (!item.object_path) return NextResponse.json({ error: 'This delivery item is not downloadable.' }, { status: 404 });
+    if (!item.object_path.startsWith(`products/${item.product_id}/private/`) || item.object_path.includes('..') || item.object_path.startsWith('/')) {
+      throw new Error('Private delivery path is misconfigured.');
+    }
 
     const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? 'store-private';
     if (privateBucket === 'store-public') throw new Error('Private storage is misconfigured.');

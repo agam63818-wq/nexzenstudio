@@ -1,9 +1,11 @@
 -- NexZen Studio Digital Store — unified customer identity, guest claims, access and storage
 -- PREPARED/REVISED for the commerce implementation. Apply only after the
 -- remote migration ledger has been reconciled and the commerce release is approved.
--- Depends on the catalog migrations and the existing public.is_admin() helper.
+-- Store administration is enforced by the server-side requireStoreAdmin() boundary and service-role client; no browser admin policy is granted.
 
 begin;
+
+set search_path = pg_catalog, public, pg_temp;
 
 create table public.store_customers (
   id uuid primary key default gen_random_uuid(),
@@ -185,34 +187,34 @@ end;
 $$;
 
 create trigger store_customers_touch_updated_at
-before update on store_customers
+before update on public.store_customers
 for each row execute function public.store_touch_updated_at();
 
 create trigger store_product_access_touch_updated_at
-before update on store_product_access
+before update on public.store_product_access
 for each row execute function public.store_touch_updated_at();
 
-alter table store_customers enable row level security;
-alter table store_product_access enable row level security;
-alter table store_product_access_events enable row level security;
-alter table store_guest_claim_tokens enable row level security;
-alter table store_guest_claim_sessions enable row level security;
-alter table store_guest_claim_rate_limits enable row level security;
+alter table public.store_customers enable row level security;
+alter table public.store_product_access enable row level security;
+alter table public.store_product_access_events enable row level security;
+alter table public.store_guest_claim_tokens enable row level security;
+alter table public.store_guest_claim_sessions enable row level security;
+alter table public.store_guest_claim_rate_limits enable row level security;
 
 create policy store_customers_buyer_read
-on store_customers for select to authenticated
+on public.store_customers for select to authenticated
 using (user_id = auth.uid());
 
 create policy store_customers_admin_all
-on store_customers for all to authenticated
-using (is_admin()) with check (is_admin());
+on public.store_customers for all to service_role
+using (true) with check (true);
 
 create policy store_product_access_buyer_read
-on store_product_access for select to authenticated
+on public.store_product_access for select to authenticated
 using (
   exists (
     select 1
-    from store_customers c
+    from public.store_customers c
     where c.id = store_product_access.customer_id
       and c.user_id = auth.uid()
   )
@@ -220,49 +222,49 @@ using (
 );
 
 create policy store_product_access_admin_read
-on store_product_access for select to authenticated
-using (is_admin());
+on public.store_product_access for select to service_role
+using (true);
 
 create policy store_product_access_admin_insert
-on store_product_access for insert to authenticated
-with check (is_admin());
+on public.store_product_access for insert to service_role
+with check (true);
 
 create policy store_product_access_admin_update
-on store_product_access for update to authenticated
-using (is_admin()) with check (is_admin());
+on public.store_product_access for update to service_role
+using (true) with check (true);
 
 create policy store_access_events_admin_read
-on store_product_access_events for select to authenticated
-using (is_admin());
+on public.store_product_access_events for select to service_role
+using (true);
 
 create policy store_access_events_admin_insert
-on store_product_access_events for insert to authenticated
-with check (is_admin());
+on public.store_product_access_events for insert to service_role
+with check (true);
 
 -- Claim tokens/sessions are server-only. There are intentionally no public or
 -- authenticated-client policies for these tables. Server routes use the
 -- service-role client only after validating the request and rate limits.
 
 create policy store_delivery_items_public_preview
-on store_product_delivery_items for select to public
+on public.store_product_delivery_items for select to public
 using (
   access_mode = 'public_preview'
   and exists (
-    select 1 from store_products p
+    select 1 from public.store_products p
     where p.id = store_product_delivery_items.product_id
       and p.status = 'published'
   )
 );
 
 create policy store_delivery_items_authenticated_buyer_read
-on store_product_delivery_items for select to authenticated
+on public.store_product_delivery_items for select to authenticated
 using (
   access_mode = 'buyer_only'
   and exists (
     select 1
-    from store_product_access access
-    join store_customers customer on customer.id = access.customer_id
-    join store_products product on product.id = access.product_id
+    from public.store_product_access access
+    join public.store_customers customer on customer.id = access.customer_id
+    join public.store_products product on product.id = access.product_id
     where access.product_id = store_product_delivery_items.product_id
       and customer.user_id = auth.uid()
       and access.status = 'active'
@@ -279,7 +281,7 @@ values (
   'store-public',
   true,
   10485760,
-  array['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml']::text[]
+  array['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif']::text[]
 )
 on conflict (id) do nothing;
 
@@ -305,8 +307,8 @@ on storage.objects for select to public
 using (bucket_id = 'store-public');
 
 create policy store_private_assets_admin_read
-on storage.objects for select to authenticated
-using (bucket_id = 'store-private' and is_admin());
+on storage.objects for select to service_role
+using (bucket_id = 'store-private');
 
 -- There is intentionally no direct buyer SELECT policy for the private
 -- bucket. Buyers receive short-lived signed URLs only from the protected

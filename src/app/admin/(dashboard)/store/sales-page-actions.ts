@@ -26,7 +26,7 @@ function boundedText(value: unknown, fallback = '', max = 2000) {
 
 function parseStringArray(value: unknown, max = 24) {
   if (!Array.isArray(value)) return [];
-  return value.map((item) => boundedText(item, '', 500)).filter(Boolean).slice(0, max);
+  return [...new Set(value.map((item) => boundedText(item, '', 500)).filter(Boolean))].slice(0, max);
 }
 
 function normalizeBlock(input: unknown, index: number): BlockInput & { type: BlockInput['type']; content: Record<string, unknown>; productSlugs: string[] } {
@@ -59,7 +59,45 @@ function normalizeBlock(input: unknown, index: number): BlockInput & { type: Blo
   }
 
   const productSlugs = type === 'product_grid' ? parseStringArray(value.productSlugs, 24) : [];
+  if (type === 'product_grid' && !productSlugs.length) throw new Error(`Sales block ${index + 1} needs at least one published product.`);
   return { ...value, type: type as BlockInput['type'], content, productSlugs };
+}
+
+async function assertSalesPageCanPublish(admin: Awaited<ReturnType<typeof requireStoreAdmin>>['adminClient'], pageId: string) {
+  const { data: blocks, error: blockError } = await admin
+    .from('store_sales_page_blocks')
+    .select('id,block_type')
+    .eq('page_id', pageId);
+  if (blockError) throw blockError;
+  if (!blocks?.length) throw new Error('Add at least one block before publishing.');
+
+  const productBlockIds = blocks.filter((block) => block.block_type === 'product_grid').map((block) => block.id);
+  if (!productBlockIds.length) throw new Error('Add a product collection block before publishing.');
+  const { data: links, error: linkError } = await admin
+    .from('store_sales_page_block_products')
+    .select('block_id,product_id')
+    .in('block_id', productBlockIds);
+  if (linkError) throw linkError;
+  const linksByBlock = new Map<string, string[]>();
+  for (const link of links ?? []) {
+    const blockLinks = linksByBlock.get(link.block_id) ?? [];
+    blockLinks.push(link.product_id);
+    linksByBlock.set(link.block_id, blockLinks);
+  }
+  if (productBlockIds.some((blockId) => !(linksByBlock.get(blockId)?.length))) {
+    throw new Error('Every product collection block needs at least one published product before the page can go live.');
+  }
+  const productIds = [...new Set((links ?? []).map((link) => link.product_id))];
+  if (!productIds.length) throw new Error('Add at least one product to the collection before publishing.');
+
+  const { data: products, error: productError } = await admin
+    .from('store_products')
+    .select('id,status')
+    .in('id', productIds);
+  if (productError) throw productError;
+  if (!products || products.length !== productIds.length || products.some((product) => product.status !== 'published')) {
+    throw new Error('Every sales-page product must be published before the page can go live.');
+  }
 }
 
 export async function saveSalesPage(formData: FormData): Promise<void> {
@@ -78,17 +116,16 @@ export async function saveSalesPage(formData: FormData): Promise<void> {
     const blocks = parsed.map(normalizeBlock);
 
     let pageId = id;
+    let existingPageStatus: string | null = null;
     if (id) {
       const { data: existingPage, error: existingPageError } = await admin.from('store_sales_pages').select('id,slug,status').eq('id', id).maybeSingle();
       if (existingPageError) throw existingPageError;
       if (!existingPage) throw new Error('Sales page not found.');
+      existingPageStatus = existingPage.status;
       if (existingPage.status === 'published' && existingPage.slug !== slug) throw new Error('Published sales-page URLs are stable. Archive it before changing the slug.');
-      const { error } = await admin.from('store_sales_pages').update({ slug, title, description: description || null, updated_by: user.id }).eq('id', id);
-      if (error) throw error;
-    } else {
-      const { data, error } = await admin.from('store_sales_pages').insert({ slug, title, description: description || null, status: 'draft', created_by: user.id, updated_by: user.id }).select('id').single();
-      if (error) throw error;
-      pageId = data.id;
+    }
+    if (existingPageStatus === 'published' && !blocks.some((block) => block.type === 'product_grid')) {
+      throw new Error('A published sales page must keep a product collection block. Archive it before removing its products.');
     }
 
     const allProductSlugs = [...new Set(blocks.flatMap((block) => block.productSlugs))];
@@ -98,6 +135,17 @@ export async function saveSalesPage(formData: FormData): Promise<void> {
     if (productError) throw productError;
     if (!products || products.length !== allProductSlugs.length) throw new Error('Every sales-page product must be published before it can be linked.');
     const productIdsBySlug = new Map(products.map((product) => [product.slug, product.id]));
+
+    if (id) {
+      const { error: updateError } = await admin.from('store_sales_pages').update({ slug, title, description: description || null, updated_by: user.id }).eq('id', id);
+      if (updateError) throw updateError;
+    } else {
+      const { data, error: insertError } = await admin.from('store_sales_pages').insert({ slug, title, description: description || null, status: 'draft', created_by: user.id, updated_by: user.id }).select('id').single();
+      if (insertError) throw insertError;
+      pageId = data.id;
+    }
+    if (!pageId) throw new Error('Sales page could not be created.');
+
     const blockPayload = blocks.map((block) => ({
       block_type: block.type,
       content: block.content,
@@ -121,16 +169,19 @@ export async function saveSalesPage(formData: FormData): Promise<void> {
 export async function setSalesPageStatus(id: string, status: 'draft' | 'published' | 'archived'): Promise<void> {
   try {
     const { adminClient: admin } = await requireStoreAdmin();
-    const { data: page, error: pageError } = await admin.from('store_sales_pages').select('id').eq('id', id).maybeSingle();
+    const { data: page, error: pageError } = await admin.from('store_sales_pages').select('id,status').eq('id', id).maybeSingle();
     if (pageError) throw pageError;
     if (!page) throw new Error('Sales page not found.');
-    if (status === 'published') {
-      const { count, error } = await admin.from('store_sales_page_blocks').select('id', { count: 'exact', head: true }).eq('page_id', id);
-      if (error) throw error;
-      if (!count) throw new Error('Add at least one block before publishing.');
-    }
-    const { error } = await admin.from('store_sales_pages').update({ status, published_at: status === 'published' ? new Date().toISOString() : null }).eq('id', id);
+    if (status === 'published') await assertSalesPageCanPublish(admin, page.id);
+    const { data: updatedPage, error } = await admin
+      .from('store_sales_pages')
+      .update({ status, published_at: status === 'published' ? new Date().toISOString() : null })
+      .eq('id', id)
+      .eq('status', page.status)
+      .select('id')
+      .maybeSingle();
     if (error) throw error;
+    if (!updatedPage) throw new Error('The sales-page state changed while this action was running. Refresh and try again.');
     revalidateStore();
     redirect(`/admin/store/pages?status=${encodeURIComponent(status)}`);
   } catch (error) {
@@ -146,8 +197,15 @@ export async function deleteSalesPage(id: string): Promise<void> {
     if (pageError) throw pageError;
     if (!page) throw new Error('Sales page not found.');
     if (page.status === 'published') throw new Error('Archive a published sales page before deleting it.');
-    const { error } = await admin.from('store_sales_pages').delete().eq('id', id);
+    const { data: deletedPage, error } = await admin
+      .from('store_sales_pages')
+      .delete()
+      .eq('id', id)
+      .eq('status', page.status)
+      .select('id')
+      .maybeSingle();
     if (error) throw error;
+    if (!deletedPage) throw new Error('The sales-page state changed while this action was running. Refresh and try again.');
     revalidateStore();
     redirect('/admin/store/pages?status=deleted');
   } catch (error) {

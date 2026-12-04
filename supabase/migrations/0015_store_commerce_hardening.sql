@@ -6,9 +6,11 @@
 
 begin;
 
+set search_path = pg_catalog, public, pg_temp;
+
 -- A Razorpay order can have more than one payment attempt. The provider payment
 -- ID is the idempotency key; the provider order ID is an order-level grouping key.
-alter table store_payments
+alter table public.store_payments
   drop constraint if exists store_payments_order_id_provider_order_id_key;
 
 create index if not exists store_payments_order_provider_idx
@@ -41,7 +43,7 @@ end;
 $$;
 
 create trigger store_order_item_components_immutable_update
-before update or delete on store_order_item_components
+before update or delete on public.store_order_item_components
 for each row execute function public.store_prevent_order_item_component_mutation();
 
 -- Checkout idempotency is scoped to a hashed buyer identity and a client key.
@@ -60,8 +62,8 @@ create index store_checkout_idempotency_expiry_idx
   on public.store_checkout_idempotency (expires_at)
   where order_id is null;
 
-alter table store_order_item_components enable row level security;
-alter table store_checkout_idempotency enable row level security;
+alter table public.store_order_item_components enable row level security;
+alter table public.store_checkout_idempotency enable row level security;
 
 -- These tables are written only by server-side service-role code.
 
@@ -101,19 +103,19 @@ begin
 end;
 $$;
 
-drop trigger if exists store_orders_monotonic_state on store_orders;
+drop trigger if exists store_orders_monotonic_state on public.store_orders;
 create trigger store_orders_monotonic_state
-before update on store_orders
+before update on public.store_orders
 for each row execute function public.store_enforce_monotonic_commerce_state();
 
-drop trigger if exists store_payments_monotonic_state on store_payments;
+drop trigger if exists store_payments_monotonic_state on public.store_payments;
 create trigger store_payments_monotonic_state
-before update on store_payments
+before update on public.store_payments
 for each row execute function public.store_enforce_monotonic_commerce_state();
 
-drop trigger if exists store_refunds_monotonic_state on store_refunds;
+drop trigger if exists store_refunds_monotonic_state on public.store_refunds;
 create trigger store_refunds_monotonic_state
-before update on store_refunds
+before update on public.store_refunds
 for each row execute function public.store_enforce_monotonic_commerce_state();
 
 create or replace function public.store_claim_checkout_idempotency(
@@ -658,6 +660,19 @@ begin
     returning id into payment_id;
   end if;
 
+  -- A second captured attempt for an already-paid order is recorded for
+  -- reconciliation but must not grant the same order a second time. This also
+  -- makes checkout verification and the later provider webhook idempotent even
+  -- when they use different internal event identifiers.
+  if order_row.status = 'paid' then
+    if p_provider_event_id is not null then
+      update public.store_payment_events
+      set processed_at = coalesce(processed_at, now())
+      where provider_event_id = p_provider_event_id;
+    end if;
+    return jsonb_build_object('duplicate', true, 'orderId', order_row.id);
+  end if;
+
   for expected_item in
     select id, product_id, product_kind_snapshot
     from public.store_order_items
@@ -1168,12 +1183,23 @@ declare
   block_index integer := 0;
   product_count integer;
   valid_product_count integer;
+  page_status text;
 begin
   if jsonb_typeof(p_blocks) <> 'array' then
     raise exception 'Sales page blocks must be an array';
   end if;
-  if not exists (select 1 from public.store_sales_pages where id = p_page_id) then
+  select status into page_status
+  from public.store_sales_pages
+  where id = p_page_id;
+  if not found then
     raise exception 'Sales page was not found';
+  end if;
+  if page_status = 'published' and not exists (
+    select 1
+    from jsonb_array_elements(p_blocks) candidate
+    where candidate->>'block_type' = 'product_grid'
+  ) then
+    raise exception 'A published sales page must keep a product collection block';
   end if;
 
   delete from public.store_sales_page_blocks where page_id = p_page_id;
@@ -1202,6 +1228,9 @@ begin
     returning id into saved_block_id;
 
     product_count := jsonb_array_length(coalesce(block_row->'product_ids', '[]'::jsonb));
+    if block_row->>'block_type' = 'product_grid' and product_count = 0 then
+      raise exception 'A product collection block must contain at least one published product';
+    end if;
     select count(*) into valid_product_count
     from public.store_products
     where id in (

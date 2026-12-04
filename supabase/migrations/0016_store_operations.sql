@@ -5,6 +5,8 @@
 
 begin;
 
+set search_path = pg_catalog, public, pg_temp;
+
 -- Coupons are server-authoritative. A reservation is counted when a local order
 -- is created and released automatically if that order becomes failed. A
 -- successful/refunded order keeps its redemption for auditability.
@@ -47,18 +49,18 @@ create table public.store_coupon_redemptions (
 create index store_coupon_redemptions_order_idx
   on public.store_coupon_redemptions (order_id);
 
-alter table store_coupons enable row level security;
-alter table store_coupon_redemptions enable row level security;
+alter table public.store_coupons enable row level security;
+alter table public.store_coupon_redemptions enable row level security;
 
 create policy store_coupons_admin_all
-on store_coupons for all to authenticated
-using (is_admin()) with check (is_admin());
+on public.store_coupons for all to service_role
+using (true) with check (true);
 
 create policy store_coupon_redemptions_admin_read
-on store_coupon_redemptions for select to authenticated
-using (is_admin());
+on public.store_coupon_redemptions for select to service_role
+using (true);
 
-alter table store_orders
+alter table public.store_orders
   add column if not exists coupon_id uuid references public.store_coupons(id) on delete restrict,
   add column if not exists coupon_code_snapshot text;
 
@@ -225,14 +227,14 @@ $$;
 revoke all on function public.store_release_coupon_after_failed_order() from public, anon, authenticated;
 grant execute on function public.store_release_coupon_after_failed_order() to service_role;
 
-drop trigger if exists store_release_coupon_after_failed_order on store_orders;
+drop trigger if exists store_release_coupon_after_failed_order on public.store_orders;
 create trigger store_release_coupon_after_failed_order
-after update of status on store_orders
+after update of status on public.store_orders
 for each row execute function public.store_release_coupon_after_failed_order();
 
 -- A small privacy-preserving event ledger supports operational funnel counts.
 -- It stores no raw IP address, email, payment secret or browser payload.
-create table store_analytics_events (
+create table public.store_analytics_events (
   id uuid primary key default gen_random_uuid(),
   event_type text not null check (event_type in ('product_view', 'sales_page_view', 'checkout_start', 'purchase_success', 'delivery_download')),
   product_id uuid references public.store_products(id) on delete set null,
@@ -243,21 +245,21 @@ create table store_analytics_events (
 );
 
 create index store_analytics_events_type_time_idx
-  on store_analytics_events (event_type, created_at desc);
+  on public.store_analytics_events (event_type, created_at desc);
 
 create index store_analytics_events_product_time_idx
-  on store_analytics_events (product_id, created_at desc)
+  on public.store_analytics_events (product_id, created_at desc)
   where product_id is not null;
 
-alter table store_analytics_events enable row level security;
+alter table public.store_analytics_events enable row level security;
 
 create policy store_analytics_events_admin_read
-on store_analytics_events for select to authenticated
-using (is_admin());
+on public.store_analytics_events for select to service_role
+using (true);
 
 -- Store-wide operator settings intentionally exclude provider secrets. Secret
 -- presence/status is derived from server environment at render time.
-create table store_settings (
+create table public.store_settings (
   singleton boolean primary key default true check (singleton),
   store_name text not null default 'NexZen Studio',
   support_email text,
@@ -270,13 +272,13 @@ create table store_settings (
   updated_at timestamptz not null default now()
 );
 
-alter table store_settings enable row level security;
+alter table public.store_settings enable row level security;
 
 create policy store_settings_admin_all
-on store_settings for all to authenticated
-using (is_admin()) with check (is_admin());
+on public.store_settings for all to service_role
+using (true) with check (true);
 
-insert into store_settings (singleton)
+insert into public.store_settings (singleton)
 values (true)
 on conflict (singleton) do nothing;
 
@@ -292,7 +294,7 @@ end;
 $$;
 
 create trigger store_settings_touch_updated_at
-before update on store_settings
+before update on public.store_settings
 for each row execute function public.store_touch_settings_updated_at();
 
 commit;

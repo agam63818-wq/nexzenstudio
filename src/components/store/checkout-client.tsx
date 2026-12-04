@@ -11,7 +11,7 @@ declare global {
   }
 }
 
-export function CheckoutClient({ product }: { product: StoreProductRecord }) {
+export function CheckoutClient({ product, salesPageSlug }: { product: StoreProductRecord; salesPageSlug?: string }) {
   const [email, setEmail] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'pending' | 'success' | 'error'>('idle');
@@ -24,7 +24,7 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
     void fetch('/api/store/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'checkout_start', productSlug: product.slug }),
+      body: JSON.stringify({ eventType: 'checkout_start', productSlug: product.slug, pageSlug: salesPageSlug }),
       keepalive: true,
     }).catch(() => undefined);
 
@@ -33,7 +33,7 @@ export function CheckoutClient({ product }: { product: StoreProductRecord }) {
       const orderResponse = await fetch('/api/store/checkout/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email, couponCode: couponCode.trim() || undefined }),
+        body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email, couponCode: couponCode.trim() || undefined, salesPageSlug }),
       });
       const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; discountPaise?: number; currency?: string; keyId?: string };
       if (!orderResponse.ok || !order.providerOrderId || !order.keyId) throw new Error(order.error ?? 'Unable to start checkout.');

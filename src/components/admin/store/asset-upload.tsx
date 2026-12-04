@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ImagePlus, UploadCloud } from 'lucide-react';
 
 type DeliveryChoice = { id: string; title: string };
 
 export function StoreAssetUpload({ productId, deliveryItems }: { productId: string; deliveryItems: DeliveryChoice[] }) {
+  const router = useRouter();
   const [kind, setKind] = useState<'cover' | 'social' | 'paid_delivery'>('cover');
   const [deliveryItemId, setDeliveryItemId] = useState(deliveryItems[0]?.id ?? '');
   const [file, setFile] = useState<File | null>(null);
@@ -29,6 +31,7 @@ export function StoreAssetUpload({ productId, deliveryItems }: { productId: stri
       if (!response.ok) throw new Error(result.error ?? 'Upload failed.');
       setMessage(`Uploaded safely to ${kind === 'paid_delivery' ? 'private delivery' : 'public visual'} storage.`);
       setFile(null);
+      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Upload failed.');
     } finally {

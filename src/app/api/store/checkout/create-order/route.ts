@@ -9,6 +9,7 @@ export async function POST(request: Request) {
       items?: Array<{ slug?: string; quantity?: number }>;
       email?: string;
       couponCode?: string;
+      salesPageSlug?: string;
     };
     const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
     const clientKey = forwardedFor || request.headers.get('x-real-ip') || 'unknown-client';
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
       items: (body.items ?? []).map((item) => ({ slug: String(item.slug ?? ''), quantity: item.quantity })),
       email: body.email,
       couponCode: body.couponCode,
+      salesPageSlug: body.salesPageSlug,
       idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
       rateLimitKey: clientKey,
     });

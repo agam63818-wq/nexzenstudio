@@ -39,6 +39,9 @@ test('delivery management stays structured and validates private delivery before
   assert.match(actions, /Every buyer-only file needs a private object path/);
   assert.match(actions, /Every buyer-only text item needs content/);
   assert.match(actions, /Every buyer-only link or embed needs a URL/);
+  assert.match(actions, /assertProductCanRemainPublished/);
+  assert.match(actions, /isManagedPrivatePath/);
+  assert.match(actions, /removeStoragePrefix/);
   assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
 });
 

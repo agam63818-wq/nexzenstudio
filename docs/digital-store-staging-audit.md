@@ -20,7 +20,7 @@ No production Supabase object, production setting, production row, Storage bucke
 - The Preview deployment for `cc0642d` completed successfully, including Vercel Preview Comments with no unresolved feedback.
 - The connected Supabase project was inspected only through read-only operations.
 - Added `tests/store-compatibility-contracts.test.mjs`, a local static guard for CMS non-interference, server-side ON/OFF gating, and private Storage boundaries.
-- The complete local test suite now reports **22 passed, 5 explicitly skipped, 0 failed**. The five skips are the documented real-database/provider/Auth/Storage tracks below.
+- The latest local contract suite reports **25 passed, 5 explicitly skipped, 0 failed**; the five skips are the documented real-database/provider/Auth/Storage tracks below. The exact validation commands and result are recorded in §6.4.
 - Local syntax/static checks, TypeScript, lint, production build, and `git diff --check` remain required release checks; none substitutes for the blocked isolated-staging verification.
 
 ### P0 blockers before a real Store staging run
@@ -32,7 +32,7 @@ No production Supabase object, production setting, production row, Storage bucke
 5. **No isolated end-to-end staging run has passed.** Admin, product, bundle, coupon, buyer-access, private-download, Auth, Storage, Razorpay Test Mode, and guest-email scenarios remain not run.
 6. **Current Auth configuration is not staging configuration.** The observed project has a localhost site URL and an existing production Vercel URL allow-list; do not change it as part of this audit.
 7. **Vercel encrypted environment values could not be inspected.** The Vercel CLI returned `login_required`; the names and scope checklist below is complete, but actual Preview values still require an authorized project owner.
-8. **Sales-page OFF state is not a checkout gate.** Public sales-page reads and product links require `status = 'published'`, and product checkout requires a published product, but `createCheckoutOrder` accepts product slugs without a sales-page identifier. Unpublishing/archiving a page therefore does not disable direct purchase of a still-published product. This is an application requirement/design decision that must be resolved before claiming page-level ON/OFF enforcement; it was not silently changed during this read-only review.
+8. **No real staging checkout run has passed.** Page-aware checkout gating is implemented in the working tree: sales-page links carry `sales_page`, order creation revalidates the page/product-grid/product linkage, unpublishing a page blocks that context, and direct `/p/[slug]` checkout remains independent. A product query still requires `status = 'published'` for every checkout route. These are static/source results only until isolated staging exercises the shared-page, page-unpublish, direct-checkout, and product-archive matrix.
 
 ### Remaining non-blocking preparation
 
@@ -118,10 +118,10 @@ This is evidence of absence in the inspected sources, not proof that no external
 | `0003_gallery_analytics.sql` | `0001`; `analytics` | `gallery`, RLS, three analytics views | No outer transaction; views use `CREATE OR REPLACE`. | Requires the exact remote analytics shape. |
 | `0004_admin_cms_upgrade.sql` | `0001`–`0003` tables | Adds CMS columns/indexes and backfills `published_at`; inserts the singleton settings row. | Anonymous statements/DO block; mostly idempotent through `IF NOT EXISTS`/upsert, but it **updates existing content rows**. | Not interchangeable with remote `0004_security_hardening`. |
 | `0005`–`0010` | Unknown from available SQL | Remote CMS evolution, admin helper hardening, publish parity, and the unresolved number gap according to names only. | Cannot honestly classify from names. | Obtain original SQL or owner-approved schema/provenance package. |
-| `0011_store_catalog.sql` | Existing `admins`, `public.is_admin()`, `auth.users`, `pgcrypto` | Products, bundle components, features, delivery items, shared timestamp trigger, catalog RLS. | `BEGIN`/`COMMIT`; tables, policies, and triggers are not generally rerunnable. | First Store migration after a verified CMS baseline. |
-| `0012_store_sales_pages.sql` | `0011`, especially `store_products` and `store_touch_updated_at()` | Sales pages, blocks, product links, public/admin RLS. | Transactional; `CREATE TRIGGER` statements are not guarded. | Must follow `0011`. |
-| `0013_store_access_storage.sql` | `0011`, `auth.users`, `storage.buckets`, `storage.objects`, `public.is_admin()` | Customers, access, access events, guest tokens/sessions/rate limits, rate-limit RPC, two buckets, Storage RLS. | Transactional; bucket rows use `ON CONFLICT DO NOTHING`, which can hide incompatible existing bucket settings. | Requires Storage preflight and exact bucket compatibility check. |
-| `0014_store_payments_entitlements.sql` | `0011` and `0013` | Orders, immutable order items, payment attempts/events, refunds, entitlements, buyer/admin RLS. | Transactional; browser insert policies are intentionally absent. | Must follow access/customer tables. Razorpay is not needed to create the schema, but is needed for live payment tests. |
+| `0011_store_catalog.sql` | `auth.users`, `pgcrypto` | Products, bundle components, features, delivery items, shared timestamp trigger, catalog RLS. Store admin paths are service-role-only; application authorization is `requireStoreAdmin()`. | `BEGIN`/`COMMIT`; tables, policies, and triggers are not generally rerunnable. | First Store migration after a verified CMS baseline. |
+| `0012_store_sales_pages.sql` | `0011`, especially `store_products` and `store_touch_updated_at()` | Sales pages, blocks, product links, public/service-role RLS. | Transactional; `CREATE TRIGGER` statements are not guarded. | Must follow `0011`. |
+| `0013_store_access_storage.sql` | `0011`, `auth.users`, `storage.buckets`, `storage.objects` | Customers, access, access events, guest tokens/sessions/rate limits, rate-limit RPC, two buckets, Storage RLS. Store admin and private Storage reads are service-role-only. | Transactional; bucket rows use `ON CONFLICT DO NOTHING`, which can hide incompatible existing bucket settings. | Requires Storage preflight and exact bucket compatibility check. |
+| `0014_store_payments_entitlements.sql` | `0011` and `0013` | Orders, immutable order items, payment attempts/events, refunds, entitlements, buyer/service-role RLS. | Transactional; browser insert policies are intentionally absent. | Must follow access/customer tables. Razorpay is not needed to create the schema, but is needed for live payment tests. |
 | `0015_store_commerce_hardening.sql` | `0011`–`0014` | Payment-attempt relationship, bundle snapshots, checkout idempotency, monotonic status triggers, server-only settlement/refund/claim/sales-page RPCs. | Transactional; selected old constraint/triggers are explicitly dropped/replaced; new tables/triggers are not all rerunnable. | Requires exact preceding definitions and a PostgreSQL staging run. |
 | `0016_store_operations.sql` | `0011`–`0015` | Coupons/redemptions, coupon reservation/release, analytics ledger, store settings, settings trigger. | Transactional; adds columns to `store_orders`; one trigger is dropped/recreated. | Final prepared Store migration; must follow all prior Store files. |
 
@@ -149,7 +149,7 @@ verified CMS baseline / Auth / extensions / Storage preflight
 - `0015` drops/recreates the three monotonic state triggers. `0016` drops/recreates the failed-order coupon trigger. These are controlled replacements, not evidence that the migrations are generally rerunnable.
 - Most Store tables, policies, and triggers use bare `CREATE` rather than `IF NOT EXISTS`; a retry after partial success will normally fail. Use the migration tool’s single-run ledger and a disposable staging target, not ad-hoc reruns.
 - `0013`’s bucket inserts leave an existing bucket untouched. A bucket with the right name but wrong `public`, size, or MIME settings would pass the insert and fail later at runtime unless preflight rejects it.
-- All Store RLS tables rely on `public.is_admin()`, `auth.uid()`, or service-role server paths. A matching zero-argument function signature and its ACL are mandatory.
+- Buyer-facing Store RLS tables use `auth.uid()`; Store administration and private Storage reads use server-only service-role paths after application authorization. The existing `public.is_admin()` helper remains part of the CMS baseline but is not required by the Store policies. Verify Store table grants and service-role ACLs before staging.
 - Table grants are separate from RLS. The existing project grants broad table privileges to `anon`/`authenticated` on CMS and Storage relations, with RLS providing the row boundary. The future staging verification must inspect both grants and policies; do not treat a policy list alone as sufficient.
 
 ### 4.4 Destructive or data-changing operations
@@ -296,38 +296,41 @@ The immutable order-item triggers must remain active even for service-role write
 **Catalog and sales pages:**
 
 ```text
-store_products_public_read                 store_products_admin_all
-store_product_components_public_read      store_product_components_admin_all
-store_product_features_public_read        store_product_features_admin_all
-store_delivery_items_admin_all
-store_sales_pages_public_read             store_sales_pages_admin_all
-store_sales_page_blocks_public_read       store_sales_page_blocks_admin_all
-store_sales_page_products_public_read     store_sales_page_products_admin_all
+public reads: store_products_public_read,
+  store_product_components_public_read, store_product_features_public_read,
+  store_sales_pages_public_read, store_sales_page_blocks_public_read,
+  store_sales_page_products_public_read
+service-role only: store_products_admin_all,
+  store_product_components_admin_all, store_product_features_admin_all,
+  store_delivery_items_admin_all, store_sales_pages_admin_all,
+  store_sales_page_blocks_admin_all, store_sales_page_products_admin_all
 ```
 
-Public page/product policies require the page/product to be published. `store_product_delivery_items` gets its public-preview and authenticated-buyer read policies in `0013`.
+Public page/product policies require the page/product to be published. `store_product_delivery_items` gets its public-preview and authenticated-buyer read policies in `0013`; those buyer reads remain scoped to an active customer access row and published product.
 
 **Access and Storage-facing delivery:**
 
 ```text
-store_customers_buyer_read                 store_customers_admin_all
-store_product_access_buyer_read            store_product_access_admin_read
-store_product_access_admin_insert          store_product_access_admin_update
-store_access_events_admin_read             store_access_events_admin_insert
-store_delivery_items_public_preview       store_delivery_items_authenticated_buyer_read
+buyer/public reads: store_customers_buyer_read, store_product_access_buyer_read,
+  store_delivery_items_public_preview,
+  store_delivery_items_authenticated_buyer_read
+service-role only: store_customers_admin_all, store_product_access_admin_read,
+  store_product_access_admin_insert, store_product_access_admin_update,
+  store_access_events_admin_read, store_access_events_admin_insert
 ```
 
-Guest token, guest session, and rate-limit tables intentionally have no browser-facing policy. `store_product_access` and delivery reads require the authenticated user to map through `store_customers.user_id` or an approved server-side guest session.
+Guest token, guest session, and rate-limit tables intentionally have no browser-facing policy. Store access and delivery reads require the authenticated user to map through `store_customers.user_id`; guest claim and signed-download paths stay server-side.
 
 **Payments and entitlements:**
 
 ```text
-store_orders_buyer_read                    store_orders_admin_read
-store_orders_admin_update                  store_order_items_buyer_read
-store_order_items_admin_read               store_payments_admin_read
-store_payments_admin_update                store_refunds_admin_read
-store_payment_events_admin_read            store_entitlements_buyer_read
-store_entitlements_admin_read              store_entitlements_admin_update
+buyer reads: store_orders_buyer_read, store_order_items_buyer_read,
+  store_entitlements_buyer_read
+service-role only: store_orders_admin_read, store_orders_admin_update,
+  store_order_items_admin_read, store_payments_admin_read,
+  store_payments_admin_update, store_refunds_admin_read,
+  store_payment_events_admin_read, store_entitlements_admin_read,
+  store_entitlements_admin_update
 ```
 
 There are deliberately no browser insert policies for orders, order items, payments, refunds, payment events, or entitlements. The server creates/updates these only after its own authorization, provider verification, and idempotency checks.
@@ -335,9 +338,7 @@ There are deliberately no browser insert policies for orders, order items, payme
 **Hardening and operations:**
 
 - `store_order_item_components` and `store_checkout_idempotency` have RLS enabled but no client policies; they are service-role/server-only.
-- `store_coupons_admin_all` and `store_coupon_redemptions_admin_read` protect coupon operations.
-- `store_analytics_events_admin_read` is admin read-only.
-- `store_settings_admin_all` is admin-only.
+- `store_coupons_admin_all`, `store_coupon_redemptions_admin_read`, `store_analytics_events_admin_read`, and `store_settings_admin_all` are service-role-only.
 - Storage policies are listed below because they live on `storage.objects`, not public Store tables.
 
 ### 5.6 Storage buckets and object policies
@@ -346,7 +347,7 @@ There are deliberately no browser insert policies for orders, order items, payme
 
 | Bucket | Public | Limit | Allowed content |
 |---|---:|---:|---|
-| `store-public` | `true` | 10 MiB | PNG, JPEG, WebP, AVIF, GIF, SVG image assets |
+| `store-public` | `true` | 10 MiB | PNG, JPEG, WebP, AVIF, GIF image assets |
 | `store-private` | `false` | 500 MiB | PDF, ZIP, text/Markdown, Office documents, MP4, QuickTime |
 
 Required object policies:
@@ -376,7 +377,7 @@ Auth is platform configuration, not a SQL migration. In an isolated staging proj
 
 | Function | Source | Expected execute grant | Review result |
 |---|---|---|---|
-| `is_admin()` | `0001`; hardened in the remote baseline | `authenticated` and `service_role`; owner; no anon/public | Current remote ACL matches this. It checks an Auth user ID against `admins`; seed and test the exact ID mapping. Local `0001` alone does not document the later ACL hardening. |
+| `is_admin()` | `0001`; hardened in the remote baseline | `authenticated` and `service_role`; owner; no anon/public | CMS baseline helper only; current Store policies do not call it. Preserve the remote CMS definition and ACL while verifying Store service-role/table policy ACLs separately. |
 | `store_consume_guest_claim_rate_limit(text, integer, integer)` | `0013` | `service_role` only | Explicit `REVOKE` from `public`, `anon`, and `authenticated`, then grant to `service_role`. Atomic row lock is appropriate. |
 | `store_claim_checkout_idempotency(text, text, text, integer)` | `0015` | `service_role` only | Explicitly restricted; validates hash/key lengths and locks the claim row. |
 | `store_bind_checkout_idempotency(text, text, text, uuid)` | `0015` | `service_role` only | Explicitly restricted; binds only the matching unexpired request hash. |
@@ -398,10 +399,10 @@ The non-`SECURITY DEFINER` trigger helpers (`store_touch_updated_at`, immutabili
 - **Fixed in the prepared migrations:** all 13 Store `SECURITY DEFINER` functions across `0013`, `0015`, and `0016` now pin `search_path = pg_catalog, public, pg_temp`. Store relation references, Store function calls, `%rowtype` references, function declarations, and trigger invocations in the hardened paths are explicitly schema-qualified with `public.`; `pg_temp` is last and no untrusted schema is searched.
 - Migrations `0011`, `0012`, and `0014` contain no `SECURITY DEFINER` function. Their timestamp/immutability/transition helpers remain non-definer trigger functions; this review did not broaden their grants or convert them to definers.
 - **Ownership:** the SQL does not transfer function ownership. The future migration executor must be a trusted database owner (normally `postgres`/the approved Supabase migration owner), and the read-only verification now reports the owner and fails its `security_regression_pass` result for a missing routine, untrusted owner, unsafe path, or unexpected ACL. The connected project has no Store routines, so no live Store owner can be claimed here.
-- The current remote `is_admin()` owner is `postgres`, and its ACL excludes `anon`/`PUBLIC`. Preserve that posture. Do not broaden it to anonymous callers.
-- RLS admin policies use `is_admin()`; any authenticated user whose exact Auth ID is present in `public.admins` is an admin. There is no separate application role in the database. Admin-row creation must therefore be a protected staging bootstrap step.
-- Server actions currently use `requireStoreAdmin()` before manual grants, revocations, product, page, coupon, and refund administration. Webhook and checkout RPCs are server-only and must remain inaccessible to browser clients. The `SECURITY DEFINER` functions remain service-role-only because the definer owner can operate beyond ordinary caller RLS; callers must establish provider verification or admin authorization before invoking them.
-- No RLS policy, table grant, Storage policy, or existing CMS object was weakened or changed by this hardening. RLS and grants must still be verified together: `SECURITY DEFINER` is not a substitute for row policies, and row policies are not a substitute for routine/table ACLs.
+- The current remote `is_admin()` owner is `postgres`, and its ACL excludes `anon`/`PUBLIC`. Preserve that CMS posture. Store server actions must continue to authorize through `requireStoreAdmin()`; do not broaden any helper or Store service-role path to anonymous callers.
+- Store administration policies are explicitly scoped to `service_role`; authenticated browsers receive only the intended public/buyer reads. `requireStoreAdmin()` is the application authorization boundary before the server-only service-role client is used. Existing CMS policies and tables are untouched.
+- Server actions currently use `requireStoreAdmin()` before manual grants, revocations, product, page, coupon, asset, and refund administration. Webhook and checkout RPCs are server-only and must remain inaccessible to browser clients. The `SECURITY DEFINER` functions remain service-role-only because the definer owner can operate beyond ordinary caller RLS; callers must establish provider verification or admin authorization before invoking them.
+- No existing CMS RLS policy, table grant, Storage policy, or object was weakened or changed by this hardening. Store admin writes and private Storage reads are not available to authenticated browser clients. RLS and grants must still be verified together: `SECURITY DEFINER` is not a substitute for row policies, and row policies are not a substitute for routine/table ACLs.
 
 ### 6.3 Security blocker resolution record
 
@@ -423,11 +424,11 @@ The two prior local hardening blockers were reviewed and resolved in the prepare
 - `npm run lint` — passed.
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed; Next.js emitted only the existing edge-runtime static-generation warning.
-- `node --test tests/*.mjs` — **22 passed, 5 explicitly skipped** for unavailable live staging/provider fixtures, 0 failed.
-- `node --check tests/store-security-contracts.test.mjs`, `node --check tests/store-operations-contracts.test.mjs`, and `node --check tests/store-compatibility-contracts.test.mjs` — passed.
+- `node --test tests/*.mjs` — **25 passed, 5 explicitly skipped** for unavailable live staging/provider fixtures, 0 failed.
+- `node --check tests/store-security-contracts.test.mjs`, `node --check tests/store-operations-contracts.test.mjs`, `node --check tests/store-compatibility-contracts.test.mjs`, and `node --check tests/store-sales-page-gating.test.mjs` — passed.
 - Static migration security scan — passed for exactly 13 Store `SECURITY DEFINER` functions, each with the pinned path and no unqualified `store_*` body reference.
 - `git diff --check` — passed for the working-tree patch.
-- A PostgreSQL parser/`psql` was not available in the workspace; no SQL was sent to Supabase. The static checks are not a substitute for applying and verifying the files in an isolated PostgreSQL staging target.
+- A standalone PostgreSQL parser (`pglast`) accepted all six Store migration files (0011–0016); no `psql`/PostgreSQL execution was available and no SQL was sent to Supabase. The parser does not validate PL/pgSQL function bodies, extension/schema compatibility, migration ordering against the remote ledger, or runtime constraints; isolated PostgreSQL staging remains required.
 
 ## 7. Clean staging bootstrap plan that preserves production CMS
 
@@ -460,6 +461,13 @@ The two prior local hardening blockers were reviewed and resolved in the prepare
 ### Production-preservation invariant
 
 The bootstrap is safe for the existing CMS only if every database command targets the isolated staging ref, Store names remain `store_*`, Store buckets remain `store-public`/`store-private`, existing CMS/media tables are not altered, and no production Auth/Storage/settings/provider configuration is reused or edited.
+
+### Staging deployment and rollback
+
+- **Deploy:** after owner approval, create or select an isolated staging target, capture its project/ref and cost, run the read-only preflight, apply `0011` through `0016` once in order, capture the migration ledger/catalog evidence, configure only staging environment values, and deploy the current branch to a Preview/staging deployment with `STORE_ALLOW_MOCK_FALLBACK=false`. Use Razorpay Test Mode and an approved staging sender only.
+- **Application rollback:** if a Preview build fails, point the staging deployment back to the last known-good branch/commit. Do not roll the database backward by guessing or by replaying a partial migration. Keep the Store schema forward-compatible and preserve the failed deployment logs.
+- **Database rollback:** these Store files intentionally have no general down-migrations. Before applying them, take an isolated staging schema/data backup or use a disposable staging project. If a migration fails, stop, save the exact error and ledger state, restore the isolated snapshot or discard/recreate that staging target, then apply a reviewed corrected forward plan. Never use production as the rollback target.
+- **Cleanup:** after evidence capture, remove synthetic staging rows, Storage objects, Auth users, provider test artifacts and staging variables through the approved staging cleanup procedure. Re-run the read-only verification; production CMS, settings, Auth, Storage and payment configuration must remain untouched.
 
 ## 8. Vercel Preview environment-variable checklist
 
@@ -540,6 +548,7 @@ All rows below are **NOT RUN** in this audit. A passing HTTP response alone is i
 | P-05 | Edit a bundle after creating an order snapshot | Future settlement uses the immutable `store_order_item_components` snapshot, not the edited live component list. |
 | P-06 | Delete referenced product or page-linked product | Restrict/error response; archive is the supported lifecycle. Existing CMS/media tables remain unchanged. |
 | P-07 | Replace sales-page blocks with valid, invalid, duplicate, and forced-failure payloads | Valid replacement is atomic; invalid/failing replacement leaves the old block set intact. |
+| P-08 | Page-aware checkout matrix: unpublish one page, preserve a shared product on another page, direct-buy the still-published product, then archive the product | Page-origin checkout is rejected after page unpublish; the unrelated page remains valid; direct checkout works only while the product is published; archive rejects every route. |
 
 ### Coupons
 

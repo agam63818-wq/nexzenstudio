@@ -54,10 +54,12 @@ export type StoreProductRecord = {
   status: 'draft' | 'published' | 'archived';
 };
 
-type CheckoutInput = {
+export type CheckoutInput = {
   items: Array<{ slug: string; quantity?: number }>;
   email?: string;
   couponCode?: string;
+  /** Optional published sales-page context. Direct product checkout omits it. */
+  salesPageSlug?: string;
   idempotencyKey?: string;
   rateLimitKey?: string;
 };
@@ -143,11 +145,52 @@ function normalizeCouponCode(value: string | undefined) {
   return code;
 }
 
-function checkoutRequestHash(requested: Map<string, number>, couponCode: string | null) {
+function normalizeSalesPageSlug(value: string | undefined) {
+  const slug = String(value ?? '').trim();
+  if (!slug) return null;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('The sales-page checkout context is invalid.');
+  return slug;
+}
+
+function checkoutRequestHash(requested: Map<string, number>, couponCode: string | null, salesPageSlug: string | null) {
   return sha256Hex(JSON.stringify({
     items: [...requested.entries()].sort(([left], [right]) => left.localeCompare(right)),
     couponCode,
+    salesPageSlug,
   }));
+}
+
+async function assertSalesPageCheckoutContext(
+  admin: ReturnType<typeof createAdminClient>,
+  salesPageSlug: string,
+  productIds: string[],
+) {
+  const { data: page, error: pageError } = await admin
+    .from('store_sales_pages')
+    .select('id,status')
+    .eq('slug', salesPageSlug)
+    .maybeSingle();
+  if (pageError) throw pageError;
+  if (!page || page.status !== 'published') throw new Error('This sales page is no longer published. Start from a currently published page.');
+
+  const { data: blocks, error: blockError } = await admin
+    .from('store_sales_page_blocks')
+    .select('id,block_type')
+    .eq('page_id', page.id);
+  if (blockError) throw blockError;
+  const productBlockIds = (blocks ?? []).filter((block) => block.block_type === 'product_grid').map((block) => block.id);
+  if (!productBlockIds.length) throw new Error('This sales page no longer has a purchasable product collection.');
+
+  const { data: links, error: linkError } = await admin
+    .from('store_sales_page_block_products')
+    .select('product_id')
+    .in('block_id', productBlockIds)
+    .in('product_id', productIds);
+  if (linkError) throw linkError;
+  const linkedProductIds = new Set((links ?? []).map((link) => link.product_id));
+  if (linkedProductIds.size !== productIds.length) {
+    throw new Error('One or more products are no longer available through this sales page.');
+  }
 }
 
 export function calculateCouponDiscount(coupon: Pick<StoreCouponRecord, 'discount_type' | 'discount_value' | 'min_subtotal_paise'>, subtotalPaise: number) {
@@ -337,8 +380,9 @@ export async function createCheckoutOrder(input: CheckoutInput) {
 
   const admin = createAdminClient();
   const identity = user?.id ?? email;
+  const salesPageSlug = normalizeSalesPageSlug(input.salesPageSlug);
   const couponCode = normalizeCouponCode(input.couponCode);
-  const requestHash = checkoutRequestHash(requested, couponCode);
+  const requestHash = checkoutRequestHash(requested, couponCode, salesPageSlug);
   const rateKey = checkoutRateKey(identity, input.rateLimitKey ?? 'unknown-client');
   const { data: rateAllowed, error: rateError } = await admin.rpc('store_consume_guest_claim_rate_limit', {
     p_key_hash: hashOpaqueToken(rateKey),
@@ -357,6 +401,9 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (!products || products.length !== requested.size) throw new Error('One or more products are unavailable.');
   if (products.some((product) => product.currency !== DEFAULT_CURRENCY || Number(product.price_paise) <= 0)) {
     throw new Error('One or more products are not purchasable in the configured currency.');
+  }
+  if (salesPageSlug) {
+    await assertSalesPageCheckoutContext(admin, salesPageSlug, products.map((product) => product.id));
   }
 
   const bundleIds = products.filter((product) => product.product_kind === 'bundle').map((product) => product.id);

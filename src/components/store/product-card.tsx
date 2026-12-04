@@ -4,9 +4,10 @@ import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
 import { ProductVisual } from './product-visual';
 
-export function ProductCard({ product, featured = false, ctaLabel = 'View product' }: { product: MockProduct; featured?: boolean; ctaLabel?: string }) {
+export function ProductCard({ product, featured = false, ctaLabel = 'View product', salesPageSlug }: { product: MockProduct; featured?: boolean; ctaLabel?: string; salesPageSlug?: string }) {
+  const checkoutContext = salesPageSlug ? `&sales_page=${encodeURIComponent(salesPageSlug)}` : '';
   const ctaHref = ctaLabel.toLowerCase().includes('buy')
-    ? `/checkout?product=${encodeURIComponent(product.slug)}`
+    ? `/checkout?product=${encodeURIComponent(product.slug)}${checkoutContext}`
     : `/p/${product.slug}`;
   return (
     <article className={`group relative flex h-full flex-col overflow-hidden rounded-[1.5rem] glass transition duration-300 hover:-translate-y-1 hover:border-white/25 hover:shadow-card-hover ${featured ? 'lg:grid lg:grid-cols-[1.05fr_0.95fr] lg:gap-0' : ''}`}>

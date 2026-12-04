@@ -31,9 +31,12 @@ test('Store migrations are forward-only and do not mutate the existing CMS relat
   for (const file of storeMigrations) {
     const sql = await source(file);
     assert.match(sql, /\bbegin;\s*$/im, `${file} must start a transaction`);
+    assert.match(sql, /set search_path = pg_catalog, public, pg_temp;/i, `${file} must pin the migration session search_path`);
     assert.match(sql, /\bcommit;\s*$/im, `${file} must commit its transaction`);
     assert.doesNotMatch(sql, /\b(?:drop\s+table|truncate\b|drop\s+column)\b/i, `${file} must not destroy tables or columns`);
     assert.doesNotMatch(sql, cmsPattern, `${file} must not mutate an existing CMS relation`);
+    assert.doesNotMatch(sql, /(?:from|join|update|into|delete\s+from|references|on|create\s+table|alter\s+table)\s+(?!public\.)store_/i, `${file} must schema-qualify Store relation references`);
+    assert.doesNotMatch(sql, /create policy [^\n]*admin[^\n]*\n[^\n]*to authenticated/i, `${file} must not expose Store admin policy paths to browser sessions`);
   }
 });
 
@@ -47,9 +50,12 @@ test('Product and sales-page ON/OFF state is enforced server-side', async () => 
 
   assert.match(commerce, /\.from\('store_products'\)[\s\S]*?\.in\('slug', \[\.\.\.requested\.keys\(\)\]\)[\s\S]*?\.eq\('status', 'published'\)/);
   assert.match(commerce, /getPublishedStoreProduct[\s\S]*?\.eq\('status', 'published'\)/);
+  assert.match(commerce, /salesPageSlug/);
+  assert.match(commerce, /assertSalesPageCheckoutContext/);
+  assert.match(commerce, /\.eq\('slug', salesPageSlug\)[\s\S]*?\.eq\('status', 'published'\)/);
   assert.match(productActions, /export async function setProductStatus/);
   assert.match(productActions, /if \(status === 'published'\)/);
-  assert.match(productActions, /\.from\('store_products'\)\.update\(\{ status, published_at:/);
+  assert.match(productActions, /\.from\('store_products'\)\s*\.update\(\{ status, published_at:/);
   assert.match(salesActions, /export async function setSalesPageStatus/);
   assert.match(salesActions, /if \(status === 'published'\)/);
   assert.match(salesActions, /\.from\('store_products'\)\.select\('id,slug'\)\.in\('slug', allProductSlugs\)\.eq\('status', 'published'\)/);
@@ -66,9 +72,10 @@ test('Storage definitions keep private buyer delivery out of direct object reads
 
   assert.match(migration, /'store-public',[\s\S]*?true/);
   assert.match(migration, /'store-private',[\s\S]*?false/);
-  assert.match(migration, /on storage\.objects for select to authenticated\s+using \(bucket_id = 'store-private' and is_admin\(\)\)/);
+  assert.doesNotMatch(migration, /on storage\.objects for select to authenticated[\s\S]*?bucket_id = 'store-private'/);
   assert.match(migration, /There is intentionally no direct buyer SELECT policy for the private/);
   assert.doesNotMatch(migration, /on storage\.objects for (?:insert|update|delete) to authenticated/);
+  assert.match(migration, /store_private_assets_admin_read\s+on storage\.objects for select to service_role/);
   assert.match(uploadRoute, /requireStoreAdmin/);
   assert.match(uploadRoute, /admin\.storage\.from\(bucket\)\.upload/);
   assert.match(downloadRoute, /store_entitlements/);
