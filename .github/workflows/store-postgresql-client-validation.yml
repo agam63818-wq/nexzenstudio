@@ -64,14 +64,33 @@ jobs:
             "$VERSION_CODENAME" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           apt_update
+          metadata="$evidence/postgresql-client-17-apt-metadata.txt"
           {
             echo '--- apt-cache policy postgresql-client-17 ---'
             apt-cache policy postgresql-client-17
             echo '--- apt-cache madison postgresql-client-17 ---'
             apt-cache madison postgresql-client-17
-          } 2>&1 | tee "$evidence/postgresql-client-17-apt-metadata.txt"
+          } 2>&1 | tee "$metadata"
           package_version="$(apt-cache madison postgresql-client-17 \
             | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
+          if [ -z "$package_version" ]; then
+            echo 'INFO: live PGDG metadata has no PostgreSQL 17.6; trying the signed PostgreSQL archive.' | tee -a "$apt_log"
+            printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt-archive.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+              "$VERSION_CODENAME" \
+              | sudo tee /etc/apt/sources.list.d/pgdg-archive.list >/dev/null
+            if ! apt_update; then
+              echo 'STOP: PostgreSQL archive metadata update failed.' >&2
+              exit 1
+            fi
+            {
+              echo '--- apt-cache policy postgresql-client-17 (including archive) ---'
+              apt-cache policy postgresql-client-17
+              echo '--- apt-cache madison postgresql-client-17 (including archive) ---'
+              apt-cache madison postgresql-client-17
+            } 2>&1 | tee -a "$metadata"
+            package_version="$(apt-cache madison postgresql-client-17 \
+              | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
+          fi
           test -n "$package_version" || {
             echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
             exit 1
