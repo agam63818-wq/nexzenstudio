@@ -157,7 +157,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17\\./ { print $3; exit }')
+            | awk '$3 ~ /^17[.]/ { print $3; exit }')"
           test -n "$package_version" || {
             echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
             exit 1
@@ -424,7 +424,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17\\./ { print $3; exit }')
+            | awk '$3 ~ /^17[.]/ { print $3; exit }')"
           test -n "$package_version" || {
             echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
             exit 1
