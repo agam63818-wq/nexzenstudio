@@ -241,6 +241,31 @@ jobs:
           node --test tests/store-release-bundle.test.mjs \
             | tee "$RUNNER_TEMP/store-release-evidence/bundle-contract-tests.txt"
 
+      - name: Publish sanitized PostgreSQL installation diagnostics
+        if: failure()
+        run: |
+          set -u
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          diagnostics="$(
+            for file in \
+              apt-install.log \
+              postgresql-client-17-apt-metadata.txt \
+              postgresql-client-17-package-version.txt \
+              postgresql-client-installed-version.txt \
+              postgresql-client-install.log \
+              psql-version.txt; do
+              if [ -f "$evidence/$file" ]; then
+                printf '[%s] ' "$file"
+                tail -c 3500 "$evidence/$file" | tr '\n' ' '
+              fi
+            done
+          )"
+          diagnostics="${diagnostics//%/%25}"
+          diagnostics="${diagnostics//$'\r'/%0D}"
+          diagnostics="${diagnostics//$'\n'/%0A}"
+          diagnostics="${diagnostics//:/%3A}"
+          printf '::error title=PostgreSQL 17.6 installer diagnostics::%s\n' "$diagnostics"
+
       - name: Upload sanitized PostgreSQL installation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -559,6 +584,31 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Publish sanitized PostgreSQL installation diagnostics
+        if: failure()
+        run: |
+          set -u
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          diagnostics="$(
+            for file in \
+              apt-install.log \
+              postgresql-client-17-apt-metadata.txt \
+              postgresql-client-17-package-version.txt \
+              postgresql-client-installed-version.txt \
+              postgresql-client-install.log \
+              psql-version.txt; do
+              if [ -f "$evidence/$file" ]; then
+                printf '[%s] ' "$file"
+                tail -c 3500 "$evidence/$file" | tr '\n' ' '
+              fi
+            done
+          )"
+          diagnostics="${diagnostics//%/%25}"
+          diagnostics="${diagnostics//$'\r'/%0D}"
+          diagnostics="${diagnostics//$'\n'/%0A}"
+          diagnostics="${diagnostics//:/%3A}"
+          printf '::error title=PostgreSQL 17.6 installer diagnostics::%s\n' "$diagnostics"
 
       - name: Upload sanitized PostgreSQL installation diagnostics
         if: always()
