@@ -20,7 +20,9 @@ order by extname;
 
 -- 2. Migration ledger metadata. This is metadata only; it does not retrieve
 -- original SQL bodies and does not repair a missing version.
-select version, name, inserted_at
+-- The managed ledger exposes version/name in the target project; do not
+-- assume an inserted_at column exists across Supabase versions.
+select version, name
 from supabase_migrations.schema_migrations
 order by version;
 
