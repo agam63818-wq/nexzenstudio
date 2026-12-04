@@ -702,7 +702,7 @@ create table public.store_payments (
   provider_order_id text not null,
   provider_payment_id text unique,
   provider_event_id text unique,
-  amount_paise bigint not null check (amount_paise >= 0),
+  amount_paise bigint not null,
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   status text not null check (status in ('created', 'verified', 'failed', 'refunded', 'partially_refunded')),
   signature_verified boolean not null default false,

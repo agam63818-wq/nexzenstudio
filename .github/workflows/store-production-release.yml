@@ -13,17 +13,17 @@ on:
         required: true
         type: choice
         options:
-          - NO
-          - APPLY_STORE_PRODUCTION
-        default: NO
+          - "NO"
+          - "APPLY_STORE_PRODUCTION"
+        default: "NO"
       confirm_ledger_state:
         description: Confirm the existing ledger remains unchanged and 0009 stays absent; no history repair is allowed.
         required: true
         type: choice
         options:
-          - NO
-          - PRESERVE_UNRESOLVED_0009
-        default: NO
+          - "NO"
+          - "PRESERVE_UNRESOLVED_0009"
+        default: "NO"
 
 permissions:
   contents: read
@@ -74,11 +74,11 @@ jobs:
             echo 'STOP: dispatch this workflow only from the approved release branch.' >&2
             exit 1
           }
-          test "$REQUESTED_CONFIRMATION" = 'NO' || test "$REQUESTED_CONFIRMATION" = 'false' || test "$REQUESTED_CONFIRMATION" = 'APPLY_STORE_PRODUCTION' || {
+          test "$REQUESTED_CONFIRMATION" = 'NO' || test "$REQUESTED_CONFIRMATION" = 'APPLY_STORE_PRODUCTION' || {
             echo 'STOP: unexpected confirmation input.' >&2
             exit 1
           }
-          test "$REQUESTED_LEDGER_STATE" = 'NO' || test "$REQUESTED_LEDGER_STATE" = 'false' || test "$REQUESTED_LEDGER_STATE" = 'PRESERVE_UNRESOLVED_0009' || {
+          test "$REQUESTED_LEDGER_STATE" = 'NO' || test "$REQUESTED_LEDGER_STATE" = 'PRESERVE_UNRESOLVED_0009' || {
             echo 'STOP: unexpected ledger-state confirmation input.' >&2
             exit 1
           }
@@ -170,17 +170,17 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17[.]/ { print $3; exit }')"
+            | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
           test -n "$package_version" || {
-            echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
+            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
             exit 1
           }
           sudo apt-get install --yes --no-install-recommends \
             "postgresql-client-17=$package_version"
           case "$(psql --version)" in
-            'psql (PostgreSQL) 17.'*) ;;
+            'psql (PostgreSQL) 17.6'*) ;;
             *)
-              echo 'STOP: installed psql is not major version 17.' >&2
+              echo 'STOP: installed psql is not version 17.6.' >&2
               exit 1
               ;;
           esac
@@ -437,17 +437,17 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17[.]/ { print $3; exit }')"
+            | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
           test -n "$package_version" || {
-            echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
+            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
             exit 1
           }
           sudo apt-get install --yes --no-install-recommends \
             "postgresql-client-17=$package_version"
           case "$(psql --version)" in
-            'psql (PostgreSQL) 17.'*) ;;
+            'psql (PostgreSQL) 17.6'*) ;;
             *)
-              echo 'STOP: installed psql is not major version 17.' >&2
+              echo 'STOP: installed psql is not version 17.6.' >&2
               exit 1
               ;;
           esac
