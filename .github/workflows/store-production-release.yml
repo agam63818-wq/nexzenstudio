@@ -7,7 +7,7 @@ on:
         description: Exact approved release commit. This workflow accepts only the pinned value below.
         required: true
         type: string
-        default: f3fa1dceb6e6a35a2490e61a597243360be30c56
+        default: d1c10d37d7b86dae60e2dadd639b0ac26a96ec7b
       confirm_apply:
         description: Type APPLY_STORE_PRODUCTION to make the protected apply job eligible.
         required: true
@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APPROVED_RELEASE_SHA: f3fa1dceb6e6a35a2490e61a597243360be30c56
+  APPROVED_RELEASE_SHA: d1c10d37d7b86dae60e2dadd639b0ac26a96ec7b
   APPROVED_BRANCH: main
   SUPABASE_PROJECT_REF: yeuadgcepwrjnnnsfldk
   PREFLIGHT_SQL_SHA256: 817818c69128f88c8c894e8853296d35f58846a96ac46260873acdb050cf0e6c
