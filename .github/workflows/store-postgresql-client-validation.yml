@@ -1,0 +1,164 @@
+name: Store PostgreSQL client validation
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/store-production-release.yml
+      - .github/workflows/store-postgresql-client-validation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Install exact PostgreSQL 17.6 client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install and verify psql 17.6 without database access
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "${ID:-}" = ubuntu
+          test "${VERSION_CODENAME:-}" = noble || {
+            echo 'STOP: this job must run on Ubuntu 24.04 (noble).' >&2
+            exit 1
+          }
+          evidence="$RUNNER_TEMP/store-postgresql-client-validation"
+          mkdir -p "$evidence"
+          apt_log="$evidence/apt-install.log"
+          : > "$apt_log"
+          apt_update() {
+            local attempt
+            for attempt in 1 2 3; do
+              if sudo apt-get -o Acquire::Retries=3 update 2>&1 | tee -a "$apt_log"; then
+                return 0
+              fi
+              echo "apt-get update failed on attempt $attempt/3" | tee -a "$apt_log" >&2
+              test "$attempt" -lt 3 || return 1
+              sleep "$((attempt * 5))"
+            done
+          }
+          apt_update
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            ca-certificates curl gnupg 2>&1 | tee -a "$apt_log"; then
+            echo 'STOP: prerequisite package installation failed.' >&2
+            exit 1
+          fi
+          key_tmp="$(mktemp)"
+          trap 'rm -f -- "$key_tmp"' EXIT
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            --output "$key_tmp"
+          fingerprint="$(gpg --show-keys --with-colons "$key_tmp" \
+            | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$fingerprint" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8' || {
+            echo 'STOP: unexpected PostgreSQL APT signing-key fingerprint.' >&2
+            exit 1
+          }
+          sudo install --directory --mode=0755 /etc/apt/keyrings
+          gpg --dearmor < "$key_tmp" \
+            | sudo tee /etc/apt/keyrings/postgresql-archive-keyring.gpg >/dev/null
+          printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+            "$VERSION_CODENAME" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          apt_update
+          metadata="$evidence/postgresql-client-17-apt-metadata.txt"
+          {
+            echo '--- apt-cache policy postgresql-client-17 ---'
+            apt-cache policy postgresql-client-17
+            echo '--- apt-cache madison postgresql-client-17 ---'
+            apt-cache madison postgresql-client-17
+          } 2>&1 | tee "$metadata"
+          package_version="$(apt-cache madison postgresql-client-17 \
+            | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
+          if [ -z "$package_version" ]; then
+            echo 'INFO: live PGDG metadata has no PostgreSQL 17.6; trying the signed PostgreSQL archive.' | tee -a "$apt_log"
+            printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt-archive.postgresql.org/pub/repos/apt %s-pgdg-archive main\n' \
+              "$VERSION_CODENAME" \
+              | sudo tee /etc/apt/sources.list.d/pgdg-archive.list >/dev/null
+            if ! apt_update; then
+              echo 'STOP: PostgreSQL archive metadata update failed.' >&2
+              exit 1
+            fi
+            {
+              echo '--- apt-cache policy postgresql-client-17 (including archive) ---'
+              apt-cache policy postgresql-client-17
+              echo '--- apt-cache madison postgresql-client-17 (including archive) ---'
+              apt-cache madison postgresql-client-17
+            } 2>&1 | tee -a "$metadata"
+            package_version="$(apt-cache madison postgresql-client-17 \
+              | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
+          fi
+          test -n "$package_version" || {
+            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
+            exit 1
+          }
+          case "$package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: selected PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$package_version" > "$evidence/postgresql-client-17-package-version.txt"
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            "postgresql-client-17=$package_version" 2>&1 \
+            | tee "$evidence/postgresql-client-install.log"; then
+            echo 'STOP: exact PostgreSQL client 17.6 package installation failed.' >&2
+            exit 1
+          fi
+          installed_package_version="$(dpkg-query --showformat='${Version}\n' --show postgresql-client-17)"
+          printf '%s\n' "$installed_package_version" > "$evidence/postgresql-client-installed-version.txt"
+          case "$installed_package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: installed PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          psql_version="$(psql --version)"
+          printf '%s\n' "$psql_version" > "$evidence/psql-version.txt"
+          case "$psql_version" in
+            'psql (PostgreSQL) 17.6'*) ;;
+            *)
+              echo 'STOP: installed psql is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          echo 'PostgreSQL client validation passed; no Supabase host, user, password, or SQL was used.'
+
+      - name: Publish sanitized PostgreSQL installation diagnostics
+        if: failure()
+        run: |
+          set -u
+          evidence="$RUNNER_TEMP/store-postgresql-client-validation"
+          diagnostics="$(
+            for file in \
+              apt-install.log \
+              postgresql-client-17-apt-metadata.txt \
+              postgresql-client-17-package-version.txt \
+              postgresql-client-installed-version.txt \
+              postgresql-client-install.log \
+              psql-version.txt; do
+              if [ -f "$evidence/$file" ]; then
+                printf '[%s] ' "$file"
+                tail -c 3500 "$evidence/$file" | tr '\n' ' '
+              fi
+            done
+          )"
+          diagnostics="${diagnostics//%/%25}"
+          diagnostics="${diagnostics//$'\r'/%0D}"
+          diagnostics="${diagnostics//$'\n'/%0A}"
+          diagnostics="${diagnostics//:/%3A}"
+          printf '::error title=PostgreSQL 17.6 installer diagnostics::%s\n' "$diagnostics"
+
+      - name: Upload sanitized PostgreSQL installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-postgresql-client-validation-${{ github.run_id }}
+          path: ${{ runner.temp }}/store-postgresql-client-validation
+          if-no-files-found: warn
+          retention-days: 7
