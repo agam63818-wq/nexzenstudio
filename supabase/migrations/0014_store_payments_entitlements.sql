@@ -131,7 +131,7 @@ create table public.store_entitlements (
   granted_by uuid references auth.users(id) on delete set null,
   grant_reason text,
   approval_reference text,
-  status text not null default 'active' check (status in ('active', 'revoked', 'expired')),
+  status text not null default 'active',
   granted_at timestamptz not null default now(),
   revoked_at timestamptz,
   revoked_by uuid references auth.users(id) on delete set null,
