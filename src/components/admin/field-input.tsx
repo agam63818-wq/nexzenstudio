@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { AlertCircle, Check, Link2, ImageOff } from 'lucide-react';
 import type { Field, SelectOption } from './field-types';
 import { isValidUrl, faviconFor } from './field-types';
@@ -49,11 +49,8 @@ function Label({ field }: { field: Field }) {
 
 /** Live thumbnail / favicon shown beside a URL input once it parses. */
 function UrlPreview({ value, mode }: { value: string; mode: 'image' | 'favicon' }) {
-  const [broken, setBroken] = useState(false);
-
-  useEffect(() => {
-    setBroken(false);
-  }, [value]);
+  const [brokenValue, setBrokenValue] = useState<string | null>(null);
+  const broken = brokenValue === value;
 
   if (!value || !isValidUrl(value)) {
     return (
@@ -80,7 +77,7 @@ function UrlPreview({ value, mode }: { value: string; mode: 'image' | 'favicon' 
     <img
       src={src}
       alt="Preview"
-      onError={() => setBroken(true)}
+      onError={() => setBrokenValue(value)}
       className="h-14 w-14 shrink-0 rounded-lg border border-white/10 bg-black/30 object-cover"
     />
   );
@@ -97,19 +94,10 @@ export function FieldInput({ field, defaultValue, categoryOptions, onTitleChange
   const [value, setValue] = useState(initial);
   const [touched, setTouched] = useState(false);
 
-  // Reset when the edited record changes.
-  useEffect(() => {
-    setValue(initial);
-    setTouched(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultValue]);
-
-  // Auto-fill the slug from the title unless the admin typed one.
-  useEffect(() => {
-    if (field.type === 'slug' && syncedValue !== undefined && !touched) {
-      setValue(syncedValue);
-    }
-  }, [syncedValue, field.type, touched]);
+  // The parent form is keyed by the edited record, so a new record starts with
+  // a fresh field state without needing an effect-driven reset.
+  const displayedValue =
+    field.type === 'slug' && syncedValue !== undefined && !touched ? syncedValue : value;
 
   const isUrlField = field.type === 'url';
   const urlInvalid = isUrlField && touched && value.length > 0 && !isValidUrl(value);
@@ -364,7 +352,7 @@ export function FieldInput({ field, defaultValue, categoryOptions, onTitleChange
         id={field.name}
         name={field.name}
         type={field.type === 'email' ? 'email' : 'text'}
-        value={value}
+        value={displayedValue}
         required={field.required}
         maxLength={field.maxLength}
         placeholder={field.placeholder}

@@ -100,6 +100,40 @@ function IconBtn({
   );
 }
 
+function SortHeader({
+  label: text,
+  sortKeyName,
+  className,
+  activeSortKey,
+  sortDirection,
+  onToggleSort,
+}: {
+  label: string;
+  sortKeyName: SortKey;
+  className?: string;
+  activeSortKey: SortKey;
+  sortDirection: SortDir;
+  onToggleSort: (key: SortKey) => void;
+}) {
+  const active = activeSortKey === sortKeyName;
+  const Icon = !active ? ArrowUpDown : sortDirection === 'asc' ? ArrowUp : ArrowDown;
+
+  return (
+    <th className={`px-4 py-3 text-left ${className ?? ''}`}>
+      <button
+        type="button"
+        onClick={() => onToggleSort(sortKeyName)}
+        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider transition hover:text-white ${
+          active ? 'text-white' : 'text-slate-400'
+        }`}
+      >
+        {text}
+        <Icon size={12} />
+      </button>
+    </th>
+  );
+}
+
 export function DataTable({
   rows,
   label,
@@ -143,25 +177,6 @@ export function DataTable({
       setSortKey(key);
       setSortDir(key === 'createdAt' ? 'desc' : 'asc');
     }
-  }
-
-  function SortHeader({ label: text, sortKeyName, className }: { label: string; sortKeyName: SortKey; className?: string }) {
-    const active = sortKey === sortKeyName;
-    const Icon = !active ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
-    return (
-      <th className={`px-4 py-3 text-left ${className ?? ''}`}>
-        <button
-          type="button"
-          onClick={() => toggleSort(sortKeyName)}
-          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider transition hover:text-white ${
-            active ? 'text-white' : 'text-slate-400'
-          }`}
-        >
-          {text}
-          <Icon size={12} />
-        </button>
-      </th>
-    );
   }
 
   const publishedCount = rows.filter((r) => r.status === 'published').length;
@@ -220,14 +235,36 @@ export function DataTable({
           <table className="w-full min-w-[680px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-white/10 bg-white/[0.02]">
-                <SortHeader label="Title" sortKeyName="title" />
+                <SortHeader
+                  label="Title"
+                  sortKeyName="title"
+                  activeSortKey={sortKey}
+                  sortDirection={sortDir}
+                  onToggleSort={toggleSort}
+                />
                 {badgeLabel && (
                   <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     {badgeLabel}
                   </th>
                 )}
-                {hasStatus && <SortHeader label="Status" sortKeyName="status" className="w-36" />}
-                <SortHeader label="Created" sortKeyName="createdAt" className="w-36" />
+                {hasStatus && (
+                  <SortHeader
+                    label="Status"
+                    sortKeyName="status"
+                    className="w-36"
+                    activeSortKey={sortKey}
+                    sortDirection={sortDir}
+                    onToggleSort={toggleSort}
+                  />
+                )}
+                <SortHeader
+                  label="Created"
+                  sortKeyName="createdAt"
+                  className="w-36"
+                  activeSortKey={sortKey}
+                  sortDirection={sortDir}
+                  onToggleSort={toggleSort}
+                />
                 <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Actions
                 </th>

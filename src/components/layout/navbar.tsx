@@ -70,6 +70,7 @@ export function Navbar() {
             Admin
           </Link>
           <button
+            type="button"
             aria-label="Toggle menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}

@@ -1,0 +1,699 @@
+name: Store production release (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Exact approved release commit. This workflow accepts only the pinned value below.
+        required: true
+        type: string
+        default: f3fa1dceb6e6a35a2490e61a597243360be30c56
+      confirm_apply:
+        description: Type APPLY_STORE_PRODUCTION to make the protected apply job eligible.
+        required: true
+        type: choice
+        options:
+          - NO
+          - APPLY_STORE_PRODUCTION
+        default: NO
+      confirm_ledger_state:
+        description: Confirm the existing ledger remains unchanged and 0009 stays absent; no history repair is allowed.
+        required: true
+        type: choice
+        options:
+          - NO
+          - PRESERVE_UNRESOLVED_0009
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-production-release
+  cancel-in-progress: false
+
+env:
+  APPROVED_RELEASE_SHA: f3fa1dceb6e6a35a2490e61a597243360be30c56
+  APPROVED_BRANCH: arena/ed4bba0c-nexzenstudio
+  SUPABASE_PROJECT_REF: yeuadgcepwrjnnnsfldk
+  PREFLIGHT_SQL_SHA256: 817818c69128f88c8c894e8853296d35f58846a96ac46260873acdb050cf0e6c
+  CMS_INVARIANTS_SQL_SHA256: be703af74d23940f0217099b062bb5e37d663b997e1383604b3bcfb2b34a51c0
+  PREFLIGHT_GATES_SQL_SHA256: b9ad4ecdd6bf353dfc6a295e62ec91ea23e5d131fd695a0783ca438b87f9bd84
+  POSTFLIGHT_GATES_SQL_SHA256: 9f7916ca5c9af0ed5e90b7bf79238e6a3ab9fe969edea17b56e7c09dfb286422
+  PGPORT: "5432"
+  PGDATABASE: postgres
+  PGSSLMODE: verify-full
+  PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+  PGTARGETSESSIONATTRS: read-write
+  PGCONNECT_TIMEOUT: "10"
+
+jobs:
+  preflight:
+    name: Read-only production preflight
+    outputs:
+      ledger_sha256: ${{ steps.baseline_hashes.outputs.ledger_sha256 }}
+      cms_sha256: ${{ steps.baseline_hashes.outputs.cms_sha256 }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: store-production-preflight
+    timeout-minutes: 30
+    steps:
+      - name: Check dispatch identity
+        env:
+          REQUESTED_SHA: ${{ inputs.release_sha }}
+          REQUESTED_BRANCH: ${{ github.ref_name }}
+          REQUESTED_CONFIRMATION: ${{ inputs.confirm_apply }}
+          REQUESTED_LEDGER_STATE: ${{ inputs.confirm_ledger_state }}
+        run: |
+          set -euo pipefail
+          test "$REQUESTED_SHA" = "$APPROVED_RELEASE_SHA" || {
+            echo 'STOP: the requested release SHA is not the approved SHA.' >&2
+            exit 1
+          }
+          test "$REQUESTED_BRANCH" = "$APPROVED_BRANCH" || {
+            echo 'STOP: dispatch this workflow only from the approved release branch.' >&2
+            exit 1
+          }
+          test "$REQUESTED_CONFIRMATION" = 'NO' || test "$REQUESTED_CONFIRMATION" = 'APPLY_STORE_PRODUCTION' || {
+            echo 'STOP: unexpected confirmation input.' >&2
+            exit 1
+          }
+          test "$REQUESTED_LEDGER_STATE" = 'NO' || test "$REQUESTED_LEDGER_STATE" = 'PRESERVE_UNRESOLVED_0009' || {
+            echo 'STOP: unexpected ledger-state confirmation input.' >&2
+            exit 1
+          }
+
+      - name: Checkout workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: workflow
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Checkout exact approved release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APPROVED_RELEASE_SHA }}
+          path: release
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact checkout and read-only verifier hash
+        run: |
+          set -euo pipefail
+          test "$(git -C release rev-parse HEAD)" = "$APPROVED_RELEASE_SHA" || {
+            echo 'STOP: release checkout is not the approved commit.' >&2
+            exit 1
+          }
+          test -z "$(git -C release status --porcelain)" || {
+            echo 'STOP: approved release checkout is dirty.' >&2
+            exit 1
+          }
+          test "$(git -C workflow rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo 'STOP: workflow checkout does not match the dispatched revision.' >&2
+            exit 1
+          }
+          printf '%s  %s\n' "$PREFLIGHT_SQL_SHA256" workflow/docs/staging-readonly-verification.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$CMS_INVARIANTS_SQL_SHA256" workflow/docs/release/store-cms-invariants.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$PREFLIGHT_GATES_SQL_SHA256" workflow/docs/release/store-preflight-gates.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$POSTFLIGHT_GATES_SQL_SHA256" workflow/docs/release/store-postflight-gates.sql \
+            | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/store-release-evidence"
+          printf '%s\n' "$APPROVED_RELEASE_SHA" > "$RUNNER_TEMP/store-release-evidence/release-commit.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/store-release-evidence/workflow-commit.txt"
+          printf '%s\n' "$GITHUB_REF" > "$RUNNER_TEMP/store-release-evidence/workflow-ref.txt"
+
+      - name: Install psql 17.6
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "${ID:-}" = ubuntu
+          test "${VERSION_CODENAME:-}" = noble || {
+            echo 'STOP: this job must run on Ubuntu 24.04 (noble).' >&2
+            exit 1
+          }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          key_tmp="$(mktemp)"
+          trap 'rm -f -- "$key_tmp"' EXIT
+          curl --fail --silent --show-error \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            --output "$key_tmp"
+          fingerprint="$(gpg --show-keys --with-colons "$key_tmp" \
+            | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$fingerprint" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8' || {
+            echo 'STOP: unexpected PostgreSQL APT signing-key fingerprint.' >&2
+            exit 1
+          }
+          sudo install --directory --mode=0755 /etc/apt/keyrings
+          gpg --dearmor < "$key_tmp" \
+            | sudo tee /etc/apt/keyrings/postgresql-archive-keyring.gpg >/dev/null
+          printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+            "$VERSION_CODENAME" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          package_version="$(apt-cache madison postgresql-client-17 \
+            | awk '$3 ~ /^17\\.6-/ { print $3; exit }')"
+          test -n "$package_version" || {
+            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
+            exit 1
+          }
+          sudo apt-get install --yes --no-install-recommends \
+            "postgresql-client-17=$package_version"
+          case "$(psql --version)" in
+            'psql (PostgreSQL) 17.6'*) ;;
+            *)
+              echo 'STOP: installed psql is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          psql --version > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
+
+      - name: Verify bundle checksums and contract tests
+        working-directory: release
+        run: |
+          set -euo pipefail
+          sha256sum -c docs/release/store-migrations-0011-0016.sha256 \
+            | tee "$RUNNER_TEMP/store-release-evidence/bundle-checksum.txt"
+          node --test tests/store-release-bundle.test.mjs \
+            | tee "$RUNNER_TEMP/store-release-evidence/bundle-contract-tests.txt"
+
+      - name: Inject Session Pooler password into mode-600 PGPASSFILE
+        env:
+          STORE_SESSION_POOLER_PASSWORD: ${{ secrets.STORE_SESSION_POOLER_PASSWORD }}
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          test -n "${STORE_SESSION_POOLER_PASSWORD:-}" || {
+            echo 'STOP: STORE_SESSION_POOLER_PASSWORD is not configured.' >&2
+            exit 1
+          }
+          test "$PGHOST" = 'aws-0-ap-south-1.pooler.supabase.com' || {
+            echo 'STOP: Session Pooler host is not the approved target host.' >&2
+            exit 1
+          }
+          test "$PGUSER" = "postgres.$SUPABASE_PROJECT_REF" || {
+            echo 'STOP: Session Pooler user does not match the approved project ref.' >&2
+            exit 1
+          }
+          export PGPASSFILE="$RUNNER_TEMP/nexzen-store-release.pgpass"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          password = os.environ["STORE_SESSION_POOLER_PASSWORD"]
+          if "\n" in password or "\r" in password:
+              raise SystemExit("STOP: password contains a line break")
+          escaped = password.replace("\\", "\\\\").replace(":", "\\:")
+          path = Path(os.environ["PGPASSFILE"])
+          path.write_text(
+              f"{os.environ['PGHOST']}:{os.environ['PGPORT']}:{os.environ['PGDATABASE']}:{os.environ['PGUSER']}:{escaped}\n",
+              encoding="utf-8",
+          )
+          os.chmod(path, 0o600)
+          PY
+          test "$(stat -c '%a' "$PGPASSFILE")" = '600' || {
+            echo 'STOP: PGPASSFILE is not mode 600.' >&2
+            exit 1
+          }
+          printf 'PGPASSFILE=%s\n' "$PGPASSFILE" >> "$GITHUB_ENV"
+          unset STORE_SESSION_POOLER_PASSWORD
+
+      - name: Capture connection context without credentials
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          psql -X -qAt -v ON_ERROR_STOP=1 \
+            -c 'select current_database(), current_user, version();' \
+            > "$RUNNER_TEMP/store-release-evidence/connection-context.txt"
+
+      - name: Run read-only production preflight
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          psql -X -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off -P pager=off \
+            -f workflow/docs/staging-readonly-verification.sql \
+            > "$evidence/preflight-catalog.txt" \
+            2> "$evidence/preflight-catalog.stderr.txt"
+          test ! -s "$evidence/preflight-catalog.stderr.txt" || {
+            echo 'STOP: read-only preflight emitted an error.' >&2
+            exit 1
+          }
+
+          cat > "$evidence/expected-ledger-versions.txt" <<'EOF'
+          0001
+          0002
+          0003
+          0004
+          0005
+          0006
+          0007
+          0008
+          0010
+          EOF
+          psql -X -qAt -v ON_ERROR_STOP=1 \
+            -c 'select version from supabase_migrations.schema_migrations order by version;' \
+            > "$evidence/preflight-ledger-versions.txt"
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 \
+            -c 'select version, name from supabase_migrations.schema_migrations order by version;' \
+            > "$evidence/preflight-ledger.tsv"
+          diff -u "$evidence/expected-ledger-versions.txt" "$evidence/preflight-ledger-versions.txt"
+
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off \
+            -f workflow/docs/release/store-cms-invariants.sql \
+            > "$evidence/preflight-cms-invariants.tsv" \
+            2> "$evidence/preflight-cms-invariants.stderr.txt"
+          test ! -s "$evidence/preflight-cms-invariants.stderr.txt" || {
+            echo 'STOP: CMS invariant preflight failed.' >&2
+            exit 1
+          }
+
+          psql -X -qAt -F '|' -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off \
+            -f workflow/docs/release/store-preflight-gates.sql > "$evidence/preflight-gates.tsv"
+          while IFS='|' read -r check value; do
+            case "$check" in
+              cms_missing|cms_rls_bad|store_relations|store_buckets|store_ledger_rows|missing_0009)
+                test "$value" = '0' || {
+                  echo "STOP: preflight gate $check=$value" >&2
+                  exit 1
+                }
+                ;;
+              is_admin_ok)
+                test "$value" = '1' || {
+                  echo 'STOP: existing is_admin() invariant failed.' >&2
+                  exit 1
+                }
+                ;;
+              *)
+                echo "STOP: unknown preflight gate: $check" >&2
+                exit 1
+                ;;
+            esac
+          done < "$evidence/preflight-gates.tsv"
+
+      - name: Publish sanitized preflight hashes
+        id: baseline_hashes
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          ledger_sha256="$(sha256sum "$evidence/preflight-ledger.tsv" | awk '{print $1}')"
+          cms_sha256="$(sha256sum "$evidence/preflight-cms-invariants.tsv" | awk '{print $1}')"
+          printf 'ledger_sha256=%s\n' "$ledger_sha256" >> "$GITHUB_OUTPUT"
+          printf 'cms_sha256=%s\n' "$cms_sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Store production preflight'
+            echo
+            echo "- Release SHA: \`$APPROVED_RELEASE_SHA\`"
+            echo "- Ledger snapshot SHA-256: \`$ledger_sha256\`"
+            echo "- CMS invariant snapshot SHA-256: \`$cms_sha256\`"
+            echo '- SQL execution: not run in this job'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove PGPASSFILE
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/nexzen-store-release.pgpass"
+
+  apply:
+    name: Approved production SQL and postflight
+    needs: preflight
+    if: ${{ needs.preflight.result == 'success' && inputs.confirm_apply == 'APPLY_STORE_PRODUCTION' && inputs.confirm_ledger_state == 'PRESERVE_UNRESOLVED_0009' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: store-production-release
+    env:
+      BASELINE_LEDGER_SHA256: ${{ needs.preflight.outputs.ledger_sha256 }}
+      BASELINE_CMS_SHA256: ${{ needs.preflight.outputs.cms_sha256 }}
+    timeout-minutes: 45
+    steps:
+      - name: Check apply confirmation
+        env:
+          REQUESTED_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          test "$REQUESTED_SHA" = "$APPROVED_RELEASE_SHA" || {
+            echo 'STOP: apply requested for a non-approved SHA.' >&2
+            exit 1
+          }
+          test '${{ inputs.confirm_apply }}' = 'APPLY_STORE_PRODUCTION' || {
+            echo 'STOP: exact apply confirmation was not supplied.' >&2
+            exit 1
+          }
+          test '${{ inputs.confirm_ledger_state }}' = 'PRESERVE_UNRESOLVED_0009' || {
+            echo 'STOP: the unresolved 0009 ledger state was not explicitly acknowledged.' >&2
+            exit 1
+          }
+
+      - name: Checkout workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: workflow
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Checkout exact approved release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APPROVED_RELEASE_SHA }}
+          path: release
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify release and preflight identity
+        run: |
+          set -euo pipefail
+          test "$(git -C release rev-parse HEAD)" = "$APPROVED_RELEASE_SHA" || {
+            echo 'STOP: release checkout is not the approved commit.' >&2
+            exit 1
+          }
+          test "$(git -C workflow rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo 'STOP: workflow checkout does not match the dispatched revision.' >&2
+            exit 1
+          }
+          printf '%s  %s\n' "$PREFLIGHT_SQL_SHA256" workflow/docs/staging-readonly-verification.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$CMS_INVARIANTS_SQL_SHA256" workflow/docs/release/store-cms-invariants.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$PREFLIGHT_GATES_SQL_SHA256" workflow/docs/release/store-preflight-gates.sql \
+            | sha256sum -c -
+          printf '%s  %s\n' "$POSTFLIGHT_GATES_SQL_SHA256" workflow/docs/release/store-postflight-gates.sql \
+            | sha256sum -c -
+          test -n "${BASELINE_LEDGER_SHA256:-}" || {
+            echo 'STOP: sanitized preflight ledger hash is missing.' >&2
+            exit 1
+          }
+          test -n "${BASELINE_CMS_SHA256:-}" || {
+            echo 'STOP: sanitized preflight CMS hash is missing.' >&2
+            exit 1
+          }
+          mkdir -p "$RUNNER_TEMP/store-release-evidence"
+
+      - name: Install psql 17.6
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "${ID:-}" = ubuntu
+          test "${VERSION_CODENAME:-}" = noble || {
+            echo 'STOP: this job must run on Ubuntu 24.04 (noble).' >&2
+            exit 1
+          }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          key_tmp="$(mktemp)"
+          trap 'rm -f -- "$key_tmp"' EXIT
+          curl --fail --silent --show-error \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            --output "$key_tmp"
+          fingerprint="$(gpg --show-keys --with-colons "$key_tmp" \
+            | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$fingerprint" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8' || {
+            echo 'STOP: unexpected PostgreSQL APT signing-key fingerprint.' >&2
+            exit 1
+          }
+          sudo install --directory --mode=0755 /etc/apt/keyrings
+          gpg --dearmor < "$key_tmp" \
+            | sudo tee /etc/apt/keyrings/postgresql-archive-keyring.gpg >/dev/null
+          printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+            "$VERSION_CODENAME" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          package_version="$(apt-cache madison postgresql-client-17 \
+            | awk '$3 ~ /^17\\.6-/ { print $3; exit }')"
+          test -n "$package_version" || {
+            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
+            exit 1
+          }
+          sudo apt-get install --yes --no-install-recommends \
+            "postgresql-client-17=$package_version"
+          case "$(psql --version)" in
+            'psql (PostgreSQL) 17.6'*) ;;
+            *)
+              echo 'STOP: installed psql is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          psql --version > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
+
+      - name: Inject Session Pooler password into mode-600 PGPASSFILE
+        env:
+          STORE_SESSION_POOLER_PASSWORD: ${{ secrets.STORE_SESSION_POOLER_PASSWORD }}
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          test -n "${STORE_SESSION_POOLER_PASSWORD:-}" || {
+            echo 'STOP: STORE_SESSION_POOLER_PASSWORD is not configured.' >&2
+            exit 1
+          }
+          test "$PGHOST" = 'aws-0-ap-south-1.pooler.supabase.com' || {
+            echo 'STOP: Session Pooler host is not the approved target host.' >&2
+            exit 1
+          }
+          test "$PGUSER" = "postgres.$SUPABASE_PROJECT_REF" || {
+            echo 'STOP: Session Pooler user does not match the approved project ref.' >&2
+            exit 1
+          }
+          export PGPASSFILE="$RUNNER_TEMP/nexzen-store-release.pgpass"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          password = os.environ["STORE_SESSION_POOLER_PASSWORD"]
+          if "\n" in password or "\r" in password:
+              raise SystemExit("STOP: password contains a line break")
+          escaped = password.replace("\\", "\\\\").replace(":", "\\:")
+          path = Path(os.environ["PGPASSFILE"])
+          path.write_text(
+              f"{os.environ['PGHOST']}:{os.environ['PGPORT']}:{os.environ['PGDATABASE']}:{os.environ['PGUSER']}:{escaped}\n",
+              encoding="utf-8",
+          )
+          os.chmod(path, 0o600)
+          PY
+          test "$(stat -c '%a' "$PGPASSFILE")" = '600' || {
+            echo 'STOP: PGPASSFILE is not mode 600.' >&2
+            exit 1
+          }
+          printf 'PGPASSFILE=%s\n' "$PGPASSFILE" >> "$GITHUB_ENV"
+          unset STORE_SESSION_POOLER_PASSWORD
+
+      - name: Reconfirm read-only state after approval
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          psql -X -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off -P pager=off \
+            -f workflow/docs/staging-readonly-verification.sql \
+            > "$evidence/preapply-catalog.txt" \
+            2> "$evidence/preapply-catalog.stderr.txt"
+          test ! -s "$evidence/preapply-catalog.stderr.txt" || {
+            echo 'STOP: pre-apply read-only reconfirmation failed.' >&2
+            exit 1
+          }
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 \
+            -c 'select version, name from supabase_migrations.schema_migrations order by version;' \
+            > "$evidence/preapply-ledger.tsv"
+          test "$(sha256sum "$evidence/preapply-ledger.tsv" | awk '{print $1}')" = "$BASELINE_LEDGER_SHA256" || {
+            echo 'STOP: production ledger changed after preflight.' >&2
+            exit 1
+          }
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off \
+            -f workflow/docs/release/store-cms-invariants.sql \
+            > "$evidence/preapply-cms-invariants.tsv"
+          test "$(sha256sum "$evidence/preapply-cms-invariants.tsv" | awk '{print $1}')" = "$BASELINE_CMS_SHA256" || {
+            echo 'STOP: CMS invariants changed after preflight.' >&2
+            exit 1
+          }
+          store_relations="$(psql -X -qAt -v ON_ERROR_STOP=1 \
+            -c "select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'store_%';")"
+          test "$store_relations" = '0' || {
+            echo 'STOP: Store objects appeared before apply.' >&2
+            exit 1
+          }
+          store_buckets="$(psql -X -qAt -v ON_ERROR_STOP=1 \
+            -c "select count(*) from storage.buckets where id in ('store-public','store-private') or name in ('store-public','store-private');")"
+          test "$store_buckets" = '0' || {
+            echo 'STOP: Store bucket collision appeared before apply.' >&2
+            exit 1
+          }
+
+      - name: Apply approved transactional Store bundle
+        id: apply_bundle
+        continue-on-error: true
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          set +e
+          psql -X \
+            -v ON_ERROR_STOP=1 \
+            -v ON_ERROR_ROLLBACK=off \
+            -P pager=off \
+            -f release/docs/release/store-migrations-0011-0016-transaction.sql \
+            > "$evidence/apply.stdout.txt" \
+            2> "$evidence/apply.stderr.txt"
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$evidence/apply.exit-code.txt"
+          if [ "$rc" -ne 0 ]; then
+            echo 'STOP: transactional Store bundle failed or its commit status is ambiguous.' >&2
+            exit "$rc"
+          fi
+
+      - name: Run postflight and invariant assertions
+        if: steps.apply_bundle.outcome == 'success'
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          psql -X -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off -P pager=off \
+            -f workflow/docs/staging-readonly-verification.sql \
+            > "$evidence/postflight-catalog.txt" \
+            2> "$evidence/postflight-catalog.stderr.txt"
+          test ! -s "$evidence/postflight-catalog.stderr.txt" || {
+            echo 'STOP: postflight catalog verification failed.' >&2
+            exit 1
+          }
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 \
+            -c 'select version, name from supabase_migrations.schema_migrations order by version;' \
+            > "$evidence/postflight-ledger.tsv"
+          test "$(sha256sum "$evidence/postflight-ledger.tsv" | awk '{print $1}')" = "$BASELINE_LEDGER_SHA256" || {
+            echo 'STOP: migration ledger changed after Store apply.' >&2
+            exit 1
+          }
+          psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off \
+            -f workflow/docs/release/store-cms-invariants.sql \
+            > "$evidence/postflight-cms-invariants.tsv"
+          test "$(sha256sum "$evidence/postflight-cms-invariants.tsv" | awk '{print $1}')" = "$BASELINE_CMS_SHA256" || {
+            echo 'STOP: CMS relations, policies, or is_admin() changed after Store apply.' >&2
+            exit 1
+          }
+
+          missing_store_tables="$(psql -X -qAt -v ON_ERROR_STOP=1 <<'SQL'
+          with required(relation_name) as (
+            values
+              ('store_products'), ('store_product_components'), ('store_product_features'),
+              ('store_product_delivery_items'), ('store_sales_pages'), ('store_sales_page_blocks'),
+              ('store_sales_page_block_products'), ('store_customers'), ('store_product_access'),
+              ('store_product_access_events'), ('store_guest_claim_tokens'),
+              ('store_guest_claim_sessions'), ('store_guest_claim_rate_limits'), ('store_orders'),
+              ('store_order_items'), ('store_payments'), ('store_refunds'), ('store_payment_events'),
+              ('store_entitlements'), ('store_order_item_components'), ('store_checkout_idempotency'),
+              ('store_coupons'), ('store_coupon_redemptions'), ('store_analytics_events'),
+              ('store_settings')
+          )
+          select count(*)
+          from required
+          where to_regclass(format('public.%I', relation_name)) is null;
+          SQL
+          )"
+          test "$missing_store_tables" = '0' || {
+            echo "STOP: missing Store table count=$missing_store_tables" >&2
+            exit 1
+          }
+
+          bad_store_rls="$(psql -X -qAt -v ON_ERROR_STOP=1 <<'SQL'
+          with required(relation_name) as (
+            values
+              ('store_products'), ('store_product_components'), ('store_product_features'),
+              ('store_product_delivery_items'), ('store_sales_pages'), ('store_sales_page_blocks'),
+              ('store_sales_page_block_products'), ('store_customers'), ('store_product_access'),
+              ('store_product_access_events'), ('store_guest_claim_tokens'),
+              ('store_guest_claim_sessions'), ('store_guest_claim_rate_limits'), ('store_orders'),
+              ('store_order_items'), ('store_payments'), ('store_refunds'), ('store_payment_events'),
+              ('store_entitlements'), ('store_order_item_components'), ('store_checkout_idempotency'),
+              ('store_coupons'), ('store_coupon_redemptions'), ('store_analytics_events'),
+              ('store_settings')
+          )
+          select count(*)
+          from required r
+          left join pg_class c
+            on c.relnamespace = 'public'::regnamespace
+           and c.relname = r.relation_name
+          where c.oid is null or not c.relrowsecurity;
+          SQL
+          )"
+          test "$bad_store_rls" = '0' || {
+            echo "STOP: Store RLS failure count=$bad_store_rls" >&2
+            exit 1
+          }
+
+          bucket_match_count="$(psql -X -qAt -v ON_ERROR_STOP=1 <<'SQL'
+          with expected(id, name, is_public, max_bytes, mime_types) as (
+            values
+              ('store-public', 'store-public', true, 10485760,
+               array['image/png','image/jpeg','image/webp','image/avif','image/gif']::text[]),
+              ('store-private', 'store-private', false, 524288000,
+               array[
+                 'application/pdf', 'application/zip', 'application/x-zip-compressed',
+                 'text/plain', 'text/markdown', 'application/msword',
+                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                 'application/vnd.ms-excel',
+                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                 'video/mp4', 'video/quicktime'
+               ]::text[])
+          )
+          select count(*)
+          from storage.buckets b
+          join expected e on e.id = b.id
+          where b.name = e.name
+            and b.public = e.is_public
+            and b.file_size_limit = e.max_bytes
+            and b.allowed_mime_types = e.mime_types;
+          SQL
+          )"
+          test "$bucket_match_count" = '2' || {
+            echo 'STOP: Store bucket settings do not match the approved bundle.' >&2
+            exit 1
+          }
+
+          psql -X -qAt -F '|' -v ON_ERROR_STOP=1 \
+            -f workflow/docs/release/store-postflight-gates.sql \
+            > "$evidence/postflight-store-gates.tsv"
+          while IFS='|' read -r check value; do
+            case "$check" in
+              store_tables_rls|store_security_regression)
+                test "$value" = '1' || {
+                  echo "STOP: Store postflight gate $check=$value" >&2
+                  exit 1
+                }
+                ;;
+              store_policy_missing|store_policy_unexpected)
+                test "$value" = '0' || {
+                  echo "STOP: Store postflight gate $check=$value" >&2
+                  exit 1
+                }
+                ;;
+              *)
+                echo "STOP: unknown Store postflight gate: $check" >&2
+                exit 1
+                ;;
+            esac
+          done < "$evidence/postflight-store-gates.tsv"
+
+      - name: Fail closed after transaction failure
+        if: steps.apply_bundle.outcome != 'success'
+        run: |
+          echo 'STOP: no postflight or retry is permitted after a failed or ambiguous transaction.' >&2
+          exit 1
+
+      - name: Remove PGPASSFILE
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/nexzen-store-release.pgpass"

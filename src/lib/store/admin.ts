@@ -1,0 +1,67 @@
+import 'server-only';
+
+import { revalidatePath } from 'next/cache';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { isStoreEnabled, STORE_DISABLED_MESSAGE } from '@/lib/store/feature';
+
+export async function requireStoreAdmin() {
+  if (!isStoreEnabled()) throw new Error(STORE_DISABLED_MESSAGE);
+  const authClient = await createClient();
+  const { data, error } = await authClient.auth.getUser();
+  if (error) throw error;
+  if (!data.user) throw new Error('Admin authentication is required.');
+
+  const { data: admin, error: adminError } = await authClient
+    .from('admins')
+    .select('id')
+    .eq('id', data.user.id)
+    .maybeSingle();
+  if (adminError) throw adminError;
+  if (!admin) throw new Error('Admin authorization is required.');
+
+  return { user: data.user, adminClient: createAdminClient() };
+}
+
+export function revalidateStore() {
+  revalidatePath('/store');
+  revalidatePath('/my-purchases');
+  revalidatePath('/admin/store');
+  revalidatePath('/admin/store/products');
+  revalidatePath('/admin/store/pages');
+  revalidatePath('/s/[slug]', 'page');
+  revalidatePath('/p/[slug]', 'page');
+}
+
+export function formString(formData: FormData, key: string, fallback = '') {
+  const value = formData.get(key);
+  return typeof value === 'string' ? value.trim() : fallback;
+}
+
+export function formBoolean(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return value === 'on' || value === 'true' || value === '1';
+}
+
+export function formInteger(formData: FormData, key: string, fallback = 0) {
+  const value = Number(formString(formData, key));
+  return Number.isInteger(value) ? value : fallback;
+}
+
+export function parseCsv(value: string) {
+  return value.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 50);
+}
+
+export function slugifyStore(value: string) {
+  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
+}
+
+export function assertStoreSlug(slug: string) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('Use lowercase letters, numbers and hyphens for the URL slug.');
+}
+
+export function errorMessage(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && 'message' in error) return String(error.message);
+  return 'Unexpected store error.';
+}
