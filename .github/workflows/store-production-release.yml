@@ -157,17 +157,17 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17\\.6-/ { print $3; exit }')"
+            | awk '$3 ~ /^17\\./ { print $3; exit }')
           test -n "$package_version" || {
-            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
+            echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
             exit 1
           }
           sudo apt-get install --yes --no-install-recommends \
             "postgresql-client-17=$package_version"
           case "$(psql --version)" in
-            'psql (PostgreSQL) 17.6'*) ;;
+            'psql (PostgreSQL) 17.'*) ;;
             *)
-              echo 'STOP: installed psql is not version 17.6.' >&2
+              echo 'STOP: installed psql is not major version 17.' >&2
               exit 1
               ;;
           esac
@@ -424,17 +424,17 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           package_version="$(apt-cache madison postgresql-client-17 \
-            | awk '$3 ~ /^17\\.6-/ { print $3; exit }')"
+            | awk '$3 ~ /^17\\./ { print $3; exit }')
           test -n "$package_version" || {
-            echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
+            echo 'STOP: no signed PostgreSQL 17 client package is available.' >&2
             exit 1
           }
           sudo apt-get install --yes --no-install-recommends \
             "postgresql-client-17=$package_version"
           case "$(psql --version)" in
-            'psql (PostgreSQL) 17.6'*) ;;
+            'psql (PostgreSQL) 17.'*) ;;
             *)
-              echo 'STOP: installed psql is not version 17.6.' >&2
+              echo 'STOP: installed psql is not major version 17.' >&2
               exit 1
               ;;
           esac
