@@ -341,15 +341,137 @@ jobs:
           printf 'PGPASSFILE=%s\n' "$PGPASSFILE" >> "$GITHUB_ENV"
           unset STORE_SESSION_POOLER_PASSWORD
 
+      - name: Diagnose Session Pooler transport and authentication without credentials
+        id: session_pooler_diagnostics
+        continue-on-error: true
+        env:
+          PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
+          PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
+        run: |
+          set -u
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          report="$evidence/session-pooler-diagnostics.txt"
+          : > "$report"
+          sanitize_file() {
+            local file="$1"
+            if [ -s "$file" ]; then
+              sed -E 's#(postgres(ql)?://)[^[:space:]]+#\1<redacted>#g; s#(password|passwd|pwd)=([^[:space:]]+)#\1=<redacted>#gi' "$file" \
+                | tail -n 30
+            fi
+          }
+          record_probe() {
+            local label="$1" rc="$2" stderr_file="$3"
+            printf '%s_exit_code=%s\n' "$label" "$rc" >> "$report"
+            if [ -s "$stderr_file" ]; then
+              printf '[%s_stderr]\n' "$label" >> "$report"
+              sanitize_file "$stderr_file" >> "$report"
+            fi
+          }
+          printf 'pg_host=%s\npg_port=%s\npg_database=%s\npg_user=%s\npg_sslmode=%s\npg_target_session_attrs=%s\n' \
+            "$PGHOST" "$PGPORT" "$PGDATABASE" "$PGUSER" "$PGSSLMODE" "$PGTARGETSESSIONATTRS" >> "$report"
+          if [ -n "${PGPASSFILE:-}" ] && [ -f "$PGPASSFILE" ]; then
+            printf 'pgpass_mode=%s\n' "$(stat -c '%a' "$PGPASSFILE")" >> "$report"
+            if python3 - <<'PY' >> "$report" 2>&1
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["PGPASSFILE"])
+          text = path.read_text(encoding="utf-8")
+          expected = f"{os.environ['PGHOST']}:{os.environ['PGPORT']}:{os.environ['PGDATABASE']}:{os.environ['PGUSER']}:"
+          if not text.endswith("\n") or not text.startswith(expected):
+              raise SystemExit("pgpass_record=invalid_prefix_or_terminator")
+          password_field = text[len(expected):].rstrip("\n")
+          if not password_field or "\n" in password_field or "\r" in password_field:
+              raise SystemExit("pgpass_record=empty_or_multiline_password_field")
+          print("pgpass_record=valid; password_value=not_printed")
+          PY
+            then
+              :
+            else
+              echo 'pgpass_record=validation_failed' >> "$report"
+            fi
+          else
+            echo 'pgpass_record=missing' >> "$report"
+          fi
+          transport_probe() {
+            local label="$1" host="$2" port="$3" dns_file tcp_file tls_file rc
+            dns_file="$evidence/${label}-dns.txt"
+            tcp_file="$evidence/${label}-tcp.txt"
+            tls_file="$evidence/${label}-tls.txt"
+            getent ahosts "$host" > "$dns_file" 2>&1; rc=$?
+            record_probe "${label}_dns" "$rc" "$dns_file"
+            timeout 5 bash -c 'cat < /dev/null > "/dev/tcp/$0/$1"' "$host" "$port" > "$tcp_file" 2>&1; rc=$?
+            record_probe "${label}_tcp" "$rc" "$tcp_file"
+            openssl s_client -starttls postgres -connect "$host:$port" -servername "$host" \
+              -CAfile "$PGSSLROOTCERT" -verify_return_error -brief \
+              </dev/null > "$tls_file" 2>&1; rc=$?
+            record_probe "${label}_tls" "$rc" "$tls_file"
+          }
+          transport_probe session_pooler "$PGHOST" "$PGPORT"
+          transport_probe transaction_pooler "$PGHOST" 6543
+          transport_probe direct_database "db.$SUPABASE_PROJECT_REF.supabase.co" 5432
+          pg_isready -h "$PGHOST" -p "$PGPORT" -d "$PGDATABASE" -U "$PGUSER" -t 5 \
+            > "$evidence/session-pooler-pg-isready.txt" 2>&1; rc=$?
+          record_probe session_pooler_pg_isready "$rc" "$evidence/session-pooler-pg-isready.txt"
+          psql_probe() {
+            local label="$1" attrs="$2" port="$3" stdout_file stderr_file rc
+            stdout_file="$evidence/${label}-stdout.txt"
+            stderr_file="$evidence/${label}-stderr.txt"
+            PGTARGETSESSIONATTRS="$attrs" PGPORT="$port" \
+              psql -X -w -qAt -v ON_ERROR_STOP=1 \
+                -c 'select current_database(), current_user, version();' \
+                > "$stdout_file" 2> "$stderr_file"
+            rc=$?
+            record_probe "$label" "$rc" "$stderr_file"
+            if [ "$rc" -eq 0 ]; then
+              printf '[%s_stdout]\n' "$label" >> "$report"
+              tail -n 5 "$stdout_file" >> "$report"
+            fi
+          }
+          psql_probe session_pooler_read_write read-write 5432
+          psql_probe session_pooler_any any 5432
+          cat "$report"
+
       - name: Capture connection context without credentials
         env:
           PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
         run: |
           set -euo pipefail
-          psql -X -qAt -v ON_ERROR_STOP=1 \
+          evidence="$RUNNER_TEMP/store-release-evidence"
+          set +e
+          psql -X -w -qAt -v ON_ERROR_STOP=1 \
             -c 'select current_database(), current_user, version();' \
-            > "$RUNNER_TEMP/store-release-evidence/connection-context.txt"
+            > "$evidence/connection-context.txt" \
+            2> "$evidence/connection-context.stderr.txt"
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$evidence/connection-context.exit-code.txt"
+          sed -E 's#(postgres(ql)?://)[^[:space:]]+#\1<redacted>#g; s#(password|passwd|pwd)=([^[:space:]]+)#\1=<redacted>#gi' \
+            "$evidence/connection-context.stderr.txt" \
+            > "$evidence/connection-context.stderr.sanitized.txt"
+          cat "$evidence/connection-context.stderr.sanitized.txt" >&2 || true
+          if [ "$rc" -ne 0 ]; then
+            echo 'STOP: Session Pooler connection context failed.' >&2
+            exit "$rc"
+          fi
+
+      - name: Upload sanitized Session Pooler diagnostics
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-session-pooler-diagnostics-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/store-release-evidence/session-pooler-diagnostics.txt
+            ${{ runner.temp }}/store-release-evidence/session-pooler-*
+            ${{ runner.temp }}/store-release-evidence/transaction-pooler-*
+            ${{ runner.temp }}/store-release-evidence/direct-database-*
+            ${{ runner.temp }}/store-release-evidence/connection-context.txt
+            ${{ runner.temp }}/store-release-evidence/connection-context.exit-code.txt
+            ${{ runner.temp }}/store-release-evidence/connection-context.stderr.sanitized.txt
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Run read-only production preflight
         env:
