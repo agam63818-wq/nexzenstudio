@@ -109,3 +109,12 @@ jobs:
               ;;
           esac
           echo 'PostgreSQL client validation passed; no Supabase host, user, password, or SQL was used.'
+
+      - name: Upload sanitized PostgreSQL installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-postgresql-client-validation-${{ github.run_id }}
+          path: ${{ runner.temp }}/store-postgresql-client-validation
+          if-no-files-found: warn
+          retention-days: 7

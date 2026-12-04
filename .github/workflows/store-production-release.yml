@@ -241,6 +241,21 @@ jobs:
           node --test tests/store-release-bundle.test.mjs \
             | tee "$RUNNER_TEMP/store-release-evidence/bundle-contract-tests.txt"
 
+      - name: Upload sanitized PostgreSQL installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-postgresql-client-install-${{ github.run_id }}-${{ github.job }}
+          path: |
+            ${{ runner.temp }}/store-release-evidence/apt-install.log
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-17-apt-metadata.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-17-package-version.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-installed-version.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-install.log
+            ${{ runner.temp }}/store-release-evidence/psql-version.txt
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Inject Session Pooler password into mode-600 PGPASSFILE
         env:
           STORE_SESSION_POOLER_PASSWORD: ${{ secrets.STORE_SESSION_POOLER_PASSWORD }}
@@ -544,6 +559,21 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Upload sanitized PostgreSQL installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-postgresql-client-install-${{ github.run_id }}-${{ github.job }}
+          path: |
+            ${{ runner.temp }}/store-release-evidence/apt-install.log
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-17-apt-metadata.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-17-package-version.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-installed-version.txt
+            ${{ runner.temp }}/store-release-evidence/postgresql-client-install.log
+            ${{ runner.temp }}/store-release-evidence/psql-version.txt
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Inject Session Pooler password into mode-600 PGPASSFILE
         env:
