@@ -1,5 +1,7 @@
 # Staging Readiness & Migration Reconciliation Report
 
+> **Superseded primary deliverable:** See [`digital-store-staging-audit.md`](./digital-store-staging-audit.md) for the complete `0001`–`0016` dependency report, `0016` operations review, exact environment checklist, read-only SQL companion, staging plan, test plan, and PR checklist. This file remains the earlier evidence snapshot.
+
 **Date:** 2026-12-03 (UTC)  
 **Branch:** `arena/ed4bba0c-nexzenstudio`  
 **Decision:** **NO-GO for applying `0011`–`0015` to the connected Supabase project or enabling commerce against it**
