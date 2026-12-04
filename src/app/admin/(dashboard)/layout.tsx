@@ -20,6 +20,13 @@ import {
   Download,
   GalleryHorizontalEnd,
   ExternalLink,
+  Store,
+  ShoppingBag,
+  ClipboardList,
+  LayoutTemplate,
+  Blocks,
+  TicketPercent,
+  Palette,
 } from 'lucide-react';
 import { signOut } from '@/app/admin/actions';
 
@@ -46,6 +53,20 @@ const GROUPS: { heading: string; items: NavItem[] }[] = [
       { href: '/admin/resources', label: 'Resources', Icon: Download },
       { href: '/admin/tools', label: 'Tools', Icon: Wrench },
       { href: '/admin/gallery', label: 'Gallery', Icon: GalleryHorizontalEnd },
+    ],
+  },
+  {
+    heading: 'Digital Store',
+    items: [
+      { href: '/admin/store', label: 'Store overview', Icon: Store },
+      { href: '/admin/store/products', label: 'Products', Icon: ShoppingBag },
+      { href: '/admin/store/pages', label: 'Landing pages', Icon: LayoutTemplate },
+      { href: '/admin/store/orders', label: 'Orders & access', Icon: ClipboardList },
+      { href: '/admin/store/analytics', label: 'Commerce analytics', Icon: BarChart3 },
+      { href: '/admin/store/templates', label: 'Templates', Icon: Blocks },
+      { href: '/admin/store/design', label: 'Design', Icon: Palette },
+      { href: '/admin/store/coupons', label: 'Coupons', Icon: TicketPercent },
+      { href: '/admin/store/settings', label: 'Store settings', Icon: Settings },
     ],
   },
   {
