@@ -348,6 +348,10 @@ jobs:
           PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
         run: |
+          # GitHub Actions invokes bash with errexit by default. Disable it so
+          # each intentionally failing diagnostic probe is recorded instead of
+          # aborting the diagnostic step at the first failed probe.
+          set +e
           set -u
           evidence="$RUNNER_TEMP/store-release-evidence"
           report="$evidence/session-pooler-diagnostics.txt"
@@ -431,6 +435,13 @@ jobs:
           psql_probe session_pooler_read_write read-write 5432
           psql_probe session_pooler_any any 5432
           cat "$report"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '### Sanitized Session Pooler diagnostics'
+              echo
+              cat "$report"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Capture connection context without credentials
         env:
