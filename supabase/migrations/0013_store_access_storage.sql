@@ -5,7 +5,7 @@
 
 begin;
 
-create table store_customers (
+create table public.store_customers (
   id uuid primary key default gen_random_uuid(),
   user_id uuid unique references auth.users(id) on delete set null,
   email_normalized text not null unique,
@@ -20,12 +20,12 @@ create table store_customers (
   )
 );
 
-create index store_customers_type_idx on store_customers (customer_type);
+create index store_customers_type_idx on public.store_customers (customer_type);
 
-create table store_product_access (
+create table public.store_product_access (
   id uuid primary key default gen_random_uuid(),
-  customer_id uuid not null references store_customers(id) on delete restrict,
-  product_id uuid not null references store_products(id) on delete restrict,
+  customer_id uuid not null references public.store_customers(id) on delete restrict,
+  product_id uuid not null references public.store_products(id) on delete restrict,
   status text not null default 'active' check (status in ('active', 'revoked')),
   revoked_at timestamptz,
   revoked_by uuid references auth.users(id) on delete set null,
@@ -39,19 +39,19 @@ create table store_product_access (
 );
 
 create unique index store_product_access_active_key
-  on store_product_access (customer_id, product_id)
+  on public.store_product_access (customer_id, product_id)
   where status = 'active';
 
 create index store_product_access_customer_idx
-  on store_product_access (customer_id, status);
+  on public.store_product_access (customer_id, status);
 
 create index store_product_access_product_idx
-  on store_product_access (product_id, status);
+  on public.store_product_access (product_id, status);
 
-create table store_product_access_events (
+create table public.store_product_access_events (
   id uuid primary key default gen_random_uuid(),
   event_key text not null unique,
-  access_id uuid not null references store_product_access(id) on delete restrict,
+  access_id uuid not null references public.store_product_access(id) on delete restrict,
   action text not null check (action in ('grant', 'revoke', 'expire', 'link')),
   actor_user_id uuid references auth.users(id) on delete set null,
   source text not null check (source in ('manual', 'order', 'migration', 'refund', 'system', 'account_link')),
@@ -62,14 +62,14 @@ create table store_product_access_events (
 );
 
 create index store_access_events_access_idx
-  on store_product_access_events (access_id, created_at desc);
+  on public.store_product_access_events (access_id, created_at desc);
 
 create index store_access_events_source_idx
-  on store_product_access_events (source, source_reference);
+  on public.store_product_access_events (source, source_reference);
 
-create table store_guest_claim_tokens (
+create table public.store_guest_claim_tokens (
   id uuid primary key default gen_random_uuid(),
-  customer_id uuid not null references store_customers(id) on delete cascade,
+  customer_id uuid not null references public.store_customers(id) on delete cascade,
   token_hash text not null unique,
   purpose text not null default 'library_access' check (purpose in ('library_access', 'account_link')),
   expires_at timestamptz not null,
@@ -80,15 +80,15 @@ create table store_guest_claim_tokens (
 );
 
 create index store_guest_claim_tokens_customer_idx
-  on store_guest_claim_tokens (customer_id, expires_at desc);
+  on public.store_guest_claim_tokens (customer_id, expires_at desc);
 
 create index store_guest_claim_tokens_expiry_idx
-  on store_guest_claim_tokens (expires_at)
+  on public.store_guest_claim_tokens (expires_at)
   where consumed_at is null;
 
-create table store_guest_claim_sessions (
+create table public.store_guest_claim_sessions (
   id uuid primary key default gen_random_uuid(),
-  customer_id uuid not null references store_customers(id) on delete cascade,
+  customer_id uuid not null references public.store_customers(id) on delete cascade,
   session_hash text not null unique,
   expires_at timestamptz not null,
   last_seen_at timestamptz,
@@ -98,10 +98,10 @@ create table store_guest_claim_sessions (
 );
 
 create index store_guest_claim_sessions_customer_idx
-  on store_guest_claim_sessions (customer_id, expires_at desc)
+  on public.store_guest_claim_sessions (customer_id, expires_at desc)
   where revoked_at is null;
 
-create table store_guest_claim_rate_limits (
+create table public.store_guest_claim_rate_limits (
   key_hash text primary key,
   window_started_at timestamptz not null,
   attempt_count integer not null default 0 check (attempt_count >= 0),
@@ -113,7 +113,7 @@ create table store_guest_claim_rate_limits (
 -- Atomic server-side rate limiter for claim-email requests. The key is an
 -- HMAC hash of the normalized email plus a coarse client key; no email/IP is
 -- stored in this table. Only the service role should execute this function.
-create or replace function store_consume_guest_claim_rate_limit(
+create or replace function public.store_consume_guest_claim_rate_limit(
   p_key_hash text,
   p_limit integer default 5,
   p_window_seconds integer default 900
@@ -121,22 +121,22 @@ create or replace function store_consume_guest_claim_rate_limit(
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  current_row store_guest_claim_rate_limits%rowtype;
+  current_row public.store_guest_claim_rate_limits%rowtype;
   current_time timestamptz := now();
 begin
   if length(p_key_hash) <> 64 or p_limit < 1 or p_window_seconds < 60 then
     return false;
   end if;
 
-  insert into store_guest_claim_rate_limits (key_hash, window_started_at, attempt_count, updated_at)
+  insert into public.store_guest_claim_rate_limits (key_hash, window_started_at, attempt_count, updated_at)
   values (p_key_hash, current_time, 0, current_time)
   on conflict (key_hash) do nothing;
 
   select * into current_row
-  from store_guest_claim_rate_limits
+  from public.store_guest_claim_rate_limits
   where key_hash = p_key_hash
   for update;
 
@@ -145,7 +145,7 @@ begin
   end if;
 
   if current_time >= current_row.window_started_at + make_interval(secs => p_window_seconds) then
-    update store_guest_claim_rate_limits
+    update public.store_guest_claim_rate_limits
     set window_started_at = current_time,
         attempt_count = 1,
         blocked_until = null,
@@ -155,14 +155,14 @@ begin
   end if;
 
   if current_row.attempt_count >= p_limit then
-    update store_guest_claim_rate_limits
+    update public.store_guest_claim_rate_limits
     set blocked_until = current_row.window_started_at + make_interval(secs => p_window_seconds),
         updated_at = current_time
     where key_hash = p_key_hash;
     return false;
   end if;
 
-  update store_guest_claim_rate_limits
+  update public.store_guest_claim_rate_limits
   set attempt_count = current_row.attempt_count + 1,
       updated_at = current_time
   where key_hash = p_key_hash;
@@ -170,10 +170,10 @@ begin
 end;
 $$;
 
-revoke all on function store_consume_guest_claim_rate_limit(text, integer, integer) from public, anon, authenticated;
-grant execute on function store_consume_guest_claim_rate_limit(text, integer, integer) to service_role;
+revoke all on function public.store_consume_guest_claim_rate_limit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.store_consume_guest_claim_rate_limit(text, integer, integer) to service_role;
 
-create or replace function store_touch_updated_at()
+create or replace function public.store_touch_updated_at()
 returns trigger
 language plpgsql
 set search_path = public
@@ -186,11 +186,11 @@ $$;
 
 create trigger store_customers_touch_updated_at
 before update on store_customers
-for each row execute function store_touch_updated_at();
+for each row execute function public.store_touch_updated_at();
 
 create trigger store_product_access_touch_updated_at
 before update on store_product_access
-for each row execute function store_touch_updated_at();
+for each row execute function public.store_touch_updated_at();
 
 alter table store_customers enable row level security;
 alter table store_product_access enable row level security;

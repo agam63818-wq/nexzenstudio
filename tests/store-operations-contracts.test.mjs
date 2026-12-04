@@ -15,9 +15,9 @@ test('coupon pricing is server-authoritative, reserved atomically and released o
   const checkout = await source('src/components/store/checkout-client.tsx');
   const action = await source('src/app/admin/(dashboard)/store/coupon-actions.ts');
 
-  assert.match(migration, /create table store_coupons/);
-  assert.match(migration, /create table store_coupon_redemptions/);
-  assert.match(migration, /create or replace function store_reserve_coupon/);
+  assert.match(migration, /create table public\.store_coupons/);
+  assert.match(migration, /create table public\.store_coupon_redemptions/);
+  assert.match(migration, /create or replace function public\.store_reserve_coupon/);
   assert.match(migration, /store_release_coupon_after_failed_order/);
   assert.match(migration, /max_redemptions/);
   assert.match(commerce, /calculateCouponDiscount/);

@@ -23,7 +23,7 @@ test('captured payment settlement is provider-backed, amount-bound, and atomic w
   assert.match(commerce, /Number\(order\.total_paise\) !== input\.amountPaise/);
   assert.match(commerce, /order\.currency !== input\.currency/);
   assert.match(commerce, /store_settle_captured_payment/);
-  assert.match(migration, /create or replace function store_settle_captured_payment/);
+  assert.match(migration, /create or replace function public\.store_settle_captured_payment/);
   assert.match(migration, /store_grant_entitlement\(/);
   assert.match(migration, /set status = 'paid'/);
   assert.match(webhookRoute, /payload\.event === 'payment\.captured'/);
@@ -38,7 +38,7 @@ test('one Razorpay order supports multiple payment attempts without provider-ord
   assert.match(migration, /store_payments_order_provider_idx/);
   assert.match(payments, /provider_payment_id text unique/);
   assert.match(commerce, /store_record_failed_payment/);
-  assert.match(migration, /create or replace function store_record_failed_payment/);
+  assert.match(migration, /create or replace function public\.store_record_failed_payment/);
   assert.match(commerce, /store_settle_captured_payment/);
   assert.match(migration, /old\.status = 'failed' and new\.status in \('paid', 'cancelled'\)/);
 });
@@ -64,8 +64,8 @@ test('entitlement and derived access changes are atomic and download requires bo
   const adminActions = await source('src/app/admin/(dashboard)/store/access-actions.ts');
   const migration = await source('supabase/migrations/0015_store_commerce_hardening.sql');
 
-  assert.match(migration, /create or replace function store_grant_entitlement/);
-  assert.match(migration, /create or replace function store_revoke_entitlement/);
+  assert.match(migration, /create or replace function public\.store_grant_entitlement/);
+  assert.match(migration, /create or replace function public\.store_revoke_entitlement/);
   assert.match(migration, /pg_advisory_xact_lock/);
   assert.match(commerce, /admin\.rpc\('store_grant_entitlement'/);
   assert.match(adminActions, /admin\.rpc\('store_revoke_entitlement'/);
@@ -91,9 +91,9 @@ test('bundle components are snapshotted at checkout and later bundle edits canno
   const commerce = await source('src/lib/store/commerce.ts');
   const migration = await source('supabase/migrations/0015_store_commerce_hardening.sql');
 
-  assert.match(migration, /create table store_order_item_components/);
+  assert.match(migration, /create table public\.store_order_item_components/);
   assert.match(migration, /store_order_item_components are immutable/);
-  assert.match(migration, /before update or delete on store_order_item_components/);
+  assert.match(migration, /before update or delete on (?:public\.)?store_order_item_components/);
   assert.match(commerce, /store_order_item_components/);
   assert.match(commerce, /immutable bundle component snapshot/);
   assert.match(commerce, /product_kind_snapshot !== 'bundle'/);
@@ -136,7 +136,7 @@ test('guest claim GET is scanner-safe; only an explicit POST consumes a token an
   assert.match(claimRoute, /sameSite: 'lax'/);
   assert.match(guest, /store_consume_guest_claim/);
   assert.match(guest, /hashOpaqueToken\(rawToken\)/);
-  assert.match(migration, /create or replace function store_consume_guest_claim/);
+  assert.match(migration, /create or replace function public\.store_consume_guest_claim/);
   assert.match(migration, /consumed_at is null/);
 });
 
@@ -178,15 +178,15 @@ test('order, payment and refund transitions are monotonic and the sales-page rep
   const migration = await source('supabase/migrations/0015_store_commerce_hardening.sql');
   const salesActions = await source('src/app/admin/(dashboard)/store/sales-page-actions.ts');
 
-  assert.match(migration, /create or replace function store_enforce_monotonic_commerce_state/);
+  assert.match(migration, /create or replace function public\.store_enforce_monotonic_commerce_state/);
   assert.match(migration, /store_orders_monotonic_state/);
   assert.match(migration, /store_payments_monotonic_state/);
   assert.match(migration, /store_refunds_monotonic_state/);
   assert.match(migration, /Invalid order status transition/);
   assert.match(migration, /Invalid payment status transition/);
   assert.match(migration, /Invalid refund status transition/);
-  assert.match(migration, /create or replace function store_replace_sales_page_blocks/);
-  assert.match(migration, /delete from store_sales_page_blocks where page_id = p_page_id/);
+  assert.match(migration, /create or replace function public\.store_replace_sales_page_blocks/);
+  assert.match(migration, /delete from public.store_sales_page_blocks where page_id = p_page_id/);
   assert.match(salesActions, /admin\.rpc\('store_replace_sales_page_blocks'/);
   assert.doesNotMatch(salesActions, /from\('store_sales_page_blocks'\)\.delete\(\)/);
 });
@@ -204,6 +204,65 @@ test('prepared commerce migration is staging-gated and contains no credential va
   assert.match(envExample, /RAZORPAY_WEBHOOK_SECRET=server-only-webhook-secret/);
 });
 
+test('Store SECURITY DEFINER functions use a locked search path, qualified objects, and least-privilege EXECUTE grants', async () => {
+  const expected = [
+    ['supabase/migrations/0013_store_access_storage.sql', 'store_consume_guest_claim_rate_limit', 'text, integer, integer'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_claim_checkout_idempotency', 'text, text, text, integer'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_bind_checkout_idempotency', 'text, text, text, uuid'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_grant_entitlement', 'uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_record_failed_payment', 'text, text, text, text, bigint, text'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_settle_captured_payment', 'text, text, text, text, bigint, text, boolean, jsonb'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_revoke_entitlement', 'uuid, uuid, text'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_record_refund_event', 'text, text, bigint, text'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_consume_guest_claim', 'text, text, timestamptz'],
+    ['supabase/migrations/0015_store_commerce_hardening.sql', 'store_replace_sales_page_blocks', 'uuid, jsonb'],
+    ['supabase/migrations/0016_store_operations.sql', 'store_release_coupon_reservation', 'uuid'],
+    ['supabase/migrations/0016_store_operations.sql', 'store_reserve_coupon', 'text, uuid, uuid, bigint, bigint'],
+    ['supabase/migrations/0016_store_operations.sql', 'store_release_coupon_after_failed_order', ''],
+  ];
+  const loaded = new Map();
+  for (const [file] of expected) {
+    if (!loaded.has(file)) loaded.set(file, await source(file));
+  }
+
+  const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const functionPart = (sql, name) => {
+    const start = sql.search(new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+public\\.${name}\\s*\\(`, 'i'));
+    assert.notEqual(start, -1, `Missing schema-qualified function ${name}`);
+    const bodyStart = sql.indexOf('as $$', start);
+    const bodyEnd = sql.indexOf('$$;', bodyStart);
+    assert.ok(bodyStart > start && bodyEnd > bodyStart, `Could not parse ${name}`);
+    return { header: sql.slice(start, bodyStart), body: sql.slice(bodyStart + 5, bodyEnd) };
+  };
+
+  for (const [file, name, signature] of expected) {
+    const sql = loaded.get(file);
+    const { header, body } = functionPart(sql, name);
+    assert.match(header, /security\s+definer/i, `${name} must remain SECURITY DEFINER`);
+    assert.match(header, /set\s+search_path\s*=\s*pg_catalog,\s*public,\s*pg_temp/i, `${name} must pin search_path`);
+
+    const withoutLiterals = body
+      .replace(/--[^\n]*/g, '')
+      .replace(/'(?:''|[^'])*'/g, "''");
+    for (const match of withoutLiterals.matchAll(/\bstore_[a-z0-9_]+\b/gi)) {
+      assert.equal(withoutLiterals[match.index - 1], '.', `${name} has an unqualified Store object: ${match[0]}`);
+    }
+
+    const qualifiedSignature = `public.${name}(${signature})`;
+    const revoke = new RegExp(`revoke\\s+all\\s+on\\s+function\\s+${escapeRegex(qualifiedSignature)}\\s+from\\s+public,\\s+anon,\\s+authenticated;`, 'i');
+    const grant = new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${escapeRegex(qualifiedSignature)}\\s+to\\s+service_role;`, 'i');
+    assert.match(sql, revoke, `${name} must revoke untrusted roles`);
+    assert.match(sql, grant, `${name} must grant only service_role`);
+    assert.doesNotMatch(sql, new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${escapeRegex(qualifiedSignature)}\\s+to\\s+(?:public|anon|authenticated)`, 'i'));
+  }
+
+  for (const file of ['supabase/migrations/0011_store_catalog.sql', 'supabase/migrations/0012_store_sales_pages.sql', 'supabase/migrations/0014_store_payments_entitlements.sql']) {
+    assert.doesNotMatch(await source(file), /security\s+definer/i, `${file} should not add an unreviewed definer`);
+  }
+
+  const operations = loaded.get('supabase/migrations/0016_store_operations.sql');
+  assert.match(operations, /for each row execute function public\.store_release_coupon_after_failed_order\(\)/);
+});
 test('real provider, database, refund and Storage integration remains explicitly staging-only', { skip: 'Requires reconciled staging schema, Razorpay test credentials, Resend and private Storage.' }, () => {});
 test('captured and failed payment attempts for one Razorpay order', { skip: 'Requires a live Razorpay test order and database fixtures.' }, () => {});
 test('refund.created to refund.processed lifecycle and retry recovery', { skip: 'Requires Razorpay refund webhooks and database fixtures.' }, () => {});

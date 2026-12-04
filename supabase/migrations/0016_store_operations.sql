@@ -8,7 +8,7 @@ begin;
 -- Coupons are server-authoritative. A reservation is counted when a local order
 -- is created and released automatically if that order becomes failed. A
 -- successful/refunded order keeps its redemption for auditability.
-create table store_coupons (
+create table public.store_coupons (
   id uuid primary key default gen_random_uuid(),
   code text not null unique check (code = upper(code) and code ~ '^[A-Z0-9][A-Z0-9_-]{2,31}$'),
   discount_type text not null check (discount_type in ('fixed', 'percent')),
@@ -19,7 +19,7 @@ create table store_coupons (
   min_subtotal_paise bigint not null default 0 check (min_subtotal_paise >= 0),
   max_redemptions integer check (max_redemptions is null or max_redemptions > 0),
   redeemed_count integer not null default 0 check (redeemed_count >= 0),
-  product_id uuid references store_products(id) on delete restrict,
+  product_id uuid references public.store_products(id) on delete restrict,
   starts_at timestamptz,
   expires_at timestamptz,
   status text not null default 'active' check (status in ('active', 'paused', 'archived')),
@@ -32,12 +32,12 @@ create table store_coupons (
 );
 
 create index store_coupons_status_window_idx
-  on store_coupons (status, starts_at, expires_at);
+  on public.store_coupons (status, starts_at, expires_at);
 
-create table store_coupon_redemptions (
-  coupon_id uuid not null references store_coupons(id) on delete restrict,
-  order_id uuid not null references store_orders(id) on delete restrict,
-  customer_id uuid not null references store_customers(id) on delete restrict,
+create table public.store_coupon_redemptions (
+  coupon_id uuid not null references public.store_coupons(id) on delete restrict,
+  order_id uuid not null references public.store_orders(id) on delete restrict,
+  customer_id uuid not null references public.store_customers(id) on delete restrict,
   discount_paise bigint not null check (discount_paise > 0),
   created_at timestamptz not null default now(),
   primary key (coupon_id, order_id),
@@ -45,7 +45,7 @@ create table store_coupon_redemptions (
 );
 
 create index store_coupon_redemptions_order_idx
-  on store_coupon_redemptions (order_id);
+  on public.store_coupon_redemptions (order_id);
 
 alter table store_coupons enable row level security;
 alter table store_coupon_redemptions enable row level security;
@@ -59,25 +59,25 @@ on store_coupon_redemptions for select to authenticated
 using (is_admin());
 
 alter table store_orders
-  add column if not exists coupon_id uuid references store_coupons(id) on delete restrict,
+  add column if not exists coupon_id uuid references public.store_coupons(id) on delete restrict,
   add column if not exists coupon_code_snapshot text;
 
 create index store_orders_coupon_idx
-  on store_orders (coupon_id)
+  on public.store_orders (coupon_id)
   where coupon_id is not null;
 
-create or replace function store_release_coupon_reservation(p_order_id uuid)
+create or replace function public.store_release_coupon_reservation(p_order_id uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  redemption_row store_coupon_redemptions%rowtype;
+  redemption_row public.store_coupon_redemptions%rowtype;
   released boolean := false;
 begin
   select * into redemption_row
-  from store_coupon_redemptions
+  from public.store_coupon_redemptions
   where order_id = p_order_id
   for update;
 
@@ -85,11 +85,11 @@ begin
     return false;
   end if;
 
-  delete from store_coupon_redemptions
+  delete from public.store_coupon_redemptions
   where coupon_id = redemption_row.coupon_id
     and order_id = redemption_row.order_id;
 
-  update store_coupons
+  update public.store_coupons
   set redeemed_count = greatest(0, redeemed_count - 1)
   where id = redemption_row.coupon_id;
 
@@ -98,7 +98,7 @@ begin
 end;
 $$;
 
-create or replace function store_reserve_coupon(
+create or replace function public.store_reserve_coupon(
   p_code text,
   p_customer_id uuid,
   p_order_id uuid,
@@ -108,20 +108,20 @@ create or replace function store_reserve_coupon(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  coupon_row store_coupons%rowtype;
-  order_row store_orders%rowtype;
+  coupon_row public.store_coupons%rowtype;
+  order_row public.store_orders%rowtype;
   computed_discount bigint;
-  existing_redemption store_coupon_redemptions%rowtype;
+  existing_redemption public.store_coupon_redemptions%rowtype;
 begin
   if p_subtotal_paise is null or p_subtotal_paise < 0 or p_discount_paise is null or p_discount_paise <= 0 then
     raise exception 'Invalid coupon reservation amount';
   end if;
 
   select * into order_row
-  from store_orders
+  from public.store_orders
   where id = p_order_id
     and customer_id = p_customer_id
   for update;
@@ -135,7 +135,7 @@ begin
   end if;
 
   select * into coupon_row
-  from store_coupons
+  from public.store_coupons
   where code = upper(trim(p_code))
   for update;
   if not found or coupon_row.status <> 'active' then
@@ -164,14 +164,14 @@ begin
   end if;
 
   if coupon_row.product_id is not null and not exists (
-    select 1 from store_order_items
+    select 1 from public.store_order_items
     where order_id = p_order_id and product_id = coupon_row.product_id
   ) then
     raise exception 'Coupon does not apply to this order';
   end if;
 
   select * into existing_redemption
-  from store_coupon_redemptions
+  from public.store_coupon_redemptions
   where coupon_id = coupon_row.id
     and order_id = p_order_id
   for update;
@@ -183,16 +183,16 @@ begin
   end if;
 
   if exists (
-    select 1 from store_coupon_redemptions
+    select 1 from public.store_coupon_redemptions
     where coupon_id = coupon_row.id and customer_id = p_customer_id
   ) then
     raise exception 'This coupon has already been used for this customer';
   end if;
 
-  insert into store_coupon_redemptions (coupon_id, order_id, customer_id, discount_paise)
+  insert into public.store_coupon_redemptions (coupon_id, order_id, customer_id, discount_paise)
   values (coupon_row.id, p_order_id, p_customer_id, computed_discount);
 
-  update store_coupons
+  update public.store_coupons
   set redeemed_count = redeemed_count + 1
   where id = coupon_row.id;
 
@@ -200,38 +200,44 @@ begin
 end;
 $$;
 
-revoke all on function store_reserve_coupon(text, uuid, uuid, bigint, bigint) from public, anon, authenticated;
-revoke all on function store_release_coupon_reservation(uuid) from public, anon, authenticated;
-grant execute on function store_reserve_coupon(text, uuid, uuid, bigint, bigint) to service_role;
-grant execute on function store_release_coupon_reservation(uuid) to service_role;
+revoke all on function public.store_reserve_coupon(text, uuid, uuid, bigint, bigint) from public, anon, authenticated;
+revoke all on function public.store_release_coupon_reservation(uuid) from public, anon, authenticated;
+grant execute on function public.store_reserve_coupon(text, uuid, uuid, bigint, bigint) to service_role;
+grant execute on function public.store_release_coupon_reservation(uuid) to service_role;
 
-create or replace function store_release_coupon_after_failed_order()
+create or replace function public.store_release_coupon_after_failed_order()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   if new.status = 'failed' and old.status is distinct from 'failed' then
-    perform store_release_coupon_reservation(new.id);
+    perform public.store_release_coupon_reservation(new.id);
   end if;
   return new;
 end;
 $$;
 
+-- This function is invoked by the failed-order trigger, not by browser/API
+-- callers. Keep direct EXECUTE limited to the server-side role that can perform
+-- the related order transition.
+revoke all on function public.store_release_coupon_after_failed_order() from public, anon, authenticated;
+grant execute on function public.store_release_coupon_after_failed_order() to service_role;
+
 drop trigger if exists store_release_coupon_after_failed_order on store_orders;
 create trigger store_release_coupon_after_failed_order
 after update of status on store_orders
-for each row execute function store_release_coupon_after_failed_order();
+for each row execute function public.store_release_coupon_after_failed_order();
 
 -- A small privacy-preserving event ledger supports operational funnel counts.
 -- It stores no raw IP address, email, payment secret or browser payload.
 create table store_analytics_events (
   id uuid primary key default gen_random_uuid(),
   event_type text not null check (event_type in ('product_view', 'sales_page_view', 'checkout_start', 'purchase_success', 'delivery_download')),
-  product_id uuid references store_products(id) on delete set null,
-  page_id uuid references store_sales_pages(id) on delete set null,
-  order_id uuid references store_orders(id) on delete set null,
+  product_id uuid references public.store_products(id) on delete set null,
+  page_id uuid references public.store_sales_pages(id) on delete set null,
+  order_id uuid references public.store_orders(id) on delete set null,
   visitor_hash text not null check (length(visitor_hash) = 64),
   created_at timestamptz not null default now()
 );
@@ -274,7 +280,7 @@ insert into store_settings (singleton)
 values (true)
 on conflict (singleton) do nothing;
 
-create or replace function store_touch_settings_updated_at()
+create or replace function public.store_touch_settings_updated_at()
 returns trigger
 language plpgsql
 set search_path = public
@@ -287,6 +293,6 @@ $$;
 
 create trigger store_settings_touch_updated_at
 before update on store_settings
-for each row execute function store_touch_settings_updated_at();
+for each row execute function public.store_touch_settings_updated_at();
 
 commit;

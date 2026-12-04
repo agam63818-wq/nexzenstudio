@@ -12,13 +12,13 @@ alter table store_payments
   drop constraint if exists store_payments_order_id_provider_order_id_key;
 
 create index if not exists store_payments_order_provider_idx
-  on store_payments (order_id, provider_order_id, created_at desc);
+  on public.store_payments (order_id, provider_order_id, created_at desc);
 
 -- Immutable component snapshots prevent later bundle edits from changing an
 -- already-created order's deliverable set.
-create table store_order_item_components (
-  order_item_id uuid not null references store_order_items(id) on delete restrict,
-  component_product_id uuid not null references store_products(id) on delete restrict,
+create table public.store_order_item_components (
+  order_item_id uuid not null references public.store_order_items(id) on delete restrict,
+  component_product_id uuid not null references public.store_products(id) on delete restrict,
   title_snapshot text not null,
   quantity integer not null default 1 check (quantity > 0),
   sort_order integer not null check (sort_order >= 0),
@@ -28,9 +28,9 @@ create table store_order_item_components (
 );
 
 create index store_order_item_components_product_idx
-  on store_order_item_components (component_product_id);
+  on public.store_order_item_components (component_product_id);
 
-create or replace function store_prevent_order_item_component_mutation()
+create or replace function public.store_prevent_order_item_component_mutation()
 returns trigger
 language plpgsql
 set search_path = public
@@ -42,22 +42,22 @@ $$;
 
 create trigger store_order_item_components_immutable_update
 before update or delete on store_order_item_components
-for each row execute function store_prevent_order_item_component_mutation();
+for each row execute function public.store_prevent_order_item_component_mutation();
 
 -- Checkout idempotency is scoped to a hashed buyer identity and a client key.
 -- Rows are server-only and expire only while no local order has been bound.
-create table store_checkout_idempotency (
+create table public.store_checkout_idempotency (
   identity_hash text not null check (length(identity_hash) = 64),
   idempotency_key text not null check (length(idempotency_key) between 16 and 128),
   request_hash text not null check (length(request_hash) = 64),
-  order_id uuid references store_orders(id) on delete restrict,
+  order_id uuid references public.store_orders(id) on delete restrict,
   expires_at timestamptz not null,
   created_at timestamptz not null default now(),
   primary key (identity_hash, idempotency_key)
 );
 
 create index store_checkout_idempotency_expiry_idx
-  on store_checkout_idempotency (expires_at)
+  on public.store_checkout_idempotency (expires_at)
   where order_id is null;
 
 alter table store_order_item_components enable row level security;
@@ -65,7 +65,7 @@ alter table store_checkout_idempotency enable row level security;
 
 -- These tables are written only by server-side service-role code.
 
-create or replace function store_enforce_monotonic_commerce_state()
+create or replace function public.store_enforce_monotonic_commerce_state()
 returns trigger
 language plpgsql
 set search_path = public
@@ -104,19 +104,19 @@ $$;
 drop trigger if exists store_orders_monotonic_state on store_orders;
 create trigger store_orders_monotonic_state
 before update on store_orders
-for each row execute function store_enforce_monotonic_commerce_state();
+for each row execute function public.store_enforce_monotonic_commerce_state();
 
 drop trigger if exists store_payments_monotonic_state on store_payments;
 create trigger store_payments_monotonic_state
 before update on store_payments
-for each row execute function store_enforce_monotonic_commerce_state();
+for each row execute function public.store_enforce_monotonic_commerce_state();
 
 drop trigger if exists store_refunds_monotonic_state on store_refunds;
 create trigger store_refunds_monotonic_state
 before update on store_refunds
-for each row execute function store_enforce_monotonic_commerce_state();
+for each row execute function public.store_enforce_monotonic_commerce_state();
 
-create or replace function store_claim_checkout_idempotency(
+create or replace function public.store_claim_checkout_idempotency(
   p_identity_hash text,
   p_idempotency_key text,
   p_request_hash text,
@@ -125,10 +125,10 @@ create or replace function store_claim_checkout_idempotency(
 returns table (state text, order_id uuid)
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  current_row store_checkout_idempotency%rowtype;
+  current_row public.store_checkout_idempotency%rowtype;
   current_time timestamptz := now();
   inserted_count integer;
 begin
@@ -141,7 +141,7 @@ begin
     raise exception 'Invalid checkout idempotency input';
   end if;
 
-  insert into store_checkout_idempotency (
+  insert into public.store_checkout_idempotency (
     identity_hash, idempotency_key, request_hash, expires_at
   )
   values (
@@ -162,7 +162,7 @@ begin
   end if;
 
   select * into current_row
-  from store_checkout_idempotency
+  from public.store_checkout_idempotency
   where identity_hash = p_identity_hash
     and idempotency_key = p_idempotency_key
   for update;
@@ -178,7 +178,7 @@ begin
   end if;
 
   if current_row.expires_at <= current_time then
-    update store_checkout_idempotency
+    update public.store_checkout_idempotency
     set expires_at = current_time + make_interval(secs => p_ttl_seconds),
         created_at = current_time
     where identity_hash = p_identity_hash
@@ -191,7 +191,7 @@ begin
 end;
 $$;
 
-create or replace function store_bind_checkout_idempotency(
+create or replace function public.store_bind_checkout_idempotency(
   p_identity_hash text,
   p_idempotency_key text,
   p_request_hash text,
@@ -200,10 +200,10 @@ create or replace function store_bind_checkout_idempotency(
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
-  update store_checkout_idempotency
+  update public.store_checkout_idempotency
   set order_id = p_order_id
   where identity_hash = p_identity_hash
     and idempotency_key = p_idempotency_key
@@ -214,16 +214,16 @@ begin
 end;
 $$;
 
-revoke all on function store_claim_checkout_idempotency(text, text, text, integer) from public, anon, authenticated;
-revoke all on function store_bind_checkout_idempotency(text, text, text, uuid) from public, anon, authenticated;
-grant execute on function store_claim_checkout_idempotency(text, text, text, integer) to service_role;
-grant execute on function store_bind_checkout_idempotency(text, text, text, uuid) to service_role;
+revoke all on function public.store_claim_checkout_idempotency(text, text, text, integer) from public, anon, authenticated;
+revoke all on function public.store_bind_checkout_idempotency(text, text, text, uuid) from public, anon, authenticated;
+grant execute on function public.store_claim_checkout_idempotency(text, text, text, integer) to service_role;
+grant execute on function public.store_bind_checkout_idempotency(text, text, text, uuid) to service_role;
 
 -- Atomic entitlement/access grant. A revoked entitlement is never silently
 -- reactivated by a duplicate grant key. A new valid grant may reactivate a
 -- revoked access row, but only in the same transaction that inserts its active
 -- entitlement.
-create or replace function store_grant_entitlement(
+create or replace function public.store_grant_entitlement(
   p_order_item_id uuid,
   p_payment_id uuid,
   p_customer_id uuid,
@@ -241,10 +241,10 @@ create or replace function store_grant_entitlement(
 returns table (entitlement_id uuid, access_id uuid, active boolean, created boolean)
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  existing_entitlement store_entitlements%rowtype;
+  existing_entitlement public.store_entitlements%rowtype;
   active_access_id uuid;
   revoked_access_id uuid;
   new_entitlement_id uuid;
@@ -260,7 +260,7 @@ begin
   );
 
   select * into existing_entitlement
-  from store_entitlements
+  from public.store_entitlements
   where grant_key = p_grant_key
   for update;
 
@@ -278,7 +278,7 @@ begin
       return;
     end if;
 
-    update store_product_access
+    update public.store_product_access
     set status = 'active',
         revoked_at = null,
         revoked_by = null,
@@ -291,7 +291,7 @@ begin
     );
     event_reason_value := coalesce(p_event_reason, 'Verified entitlement grant');
 
-    insert into store_product_access_events (
+    insert into public.store_product_access_events (
       event_key, access_id, action, actor_user_id, source,
       source_reference, reason, metadata
     )
@@ -316,7 +316,7 @@ begin
   end if;
 
   select id into active_access_id
-  from store_product_access
+  from public.store_product_access
   where customer_id = p_customer_id
     and product_id = p_product_id
     and status = 'active'
@@ -326,7 +326,7 @@ begin
 
   if active_access_id is null then
     select id into revoked_access_id
-    from store_product_access
+    from public.store_product_access
     where customer_id = p_customer_id
       and product_id = p_product_id
       and status = 'revoked'
@@ -335,7 +335,7 @@ begin
     for update;
 
     if revoked_access_id is not null then
-      update store_product_access
+      update public.store_product_access
       set status = 'active',
           revoked_at = null,
           revoked_by = null,
@@ -343,14 +343,14 @@ begin
       where id = revoked_access_id
       returning id into active_access_id;
     else
-      insert into store_product_access (customer_id, product_id, status)
+      insert into public.store_product_access (customer_id, product_id, status)
       values (p_customer_id, p_product_id, 'active')
       on conflict do nothing
       returning id into active_access_id;
 
       if active_access_id is null then
         select id into active_access_id
-        from store_product_access
+        from public.store_product_access
         where customer_id = p_customer_id
           and product_id = p_product_id
           and status = 'active'
@@ -364,7 +364,7 @@ begin
     raise exception 'Could not establish product access';
   end if;
 
-  insert into store_entitlements (
+  insert into public.store_entitlements (
     order_item_id, payment_id, customer_id, product_id, access_id,
     source_type, source_reference, grant_key, granted_by,
     grant_reason, approval_reference, status
@@ -391,7 +391,7 @@ begin
   );
   event_reason_value := coalesce(p_event_reason, 'Verified entitlement grant');
 
-  insert into store_product_access_events (
+  insert into public.store_product_access_events (
     event_key, access_id, action, actor_user_id, source,
     source_reference, reason, metadata
   )
@@ -411,14 +411,14 @@ begin
 end;
 $$;
 
-revoke all on function store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) to service_role;
+revoke all on function public.store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.store_grant_entitlement(uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb) to service_role;
 
 -- Failed-payment bookkeeping follows the same order -> payment lock order as
 -- captured settlement and refund processing. Keeping the event, payment and
 -- pending-order transition in one transaction avoids the direct client writes
 -- deadlocking against a concurrent captured-payment webhook.
-create or replace function store_record_failed_payment(
+create or replace function public.store_record_failed_payment(
   p_provider_order_id text,
   p_provider_payment_id text,
   p_provider_event_id text,
@@ -429,12 +429,12 @@ create or replace function store_record_failed_payment(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  order_row store_orders%rowtype;
-  payment_row store_payments%rowtype;
-  event_row store_payment_events%rowtype;
+  order_row public.store_orders%rowtype;
+  payment_row public.store_payments%rowtype;
+  event_row public.store_payment_events%rowtype;
   payment_is_settled boolean := false;
 begin
   if nullif(trim(coalesce(p_provider_order_id, '')), '') is null
@@ -447,7 +447,7 @@ begin
   end if;
 
   select * into order_row
-  from store_orders
+  from public.store_orders
   where provider_order_id = p_provider_order_id
   for update;
   if not found then
@@ -459,7 +459,7 @@ begin
 
   if p_provider_event_id is not null then
     select * into event_row
-    from store_payment_events
+    from public.store_payment_events
     where provider_event_id = p_provider_event_id
     for update;
 
@@ -473,7 +473,7 @@ begin
         return jsonb_build_object('duplicate', true, 'orderId', order_row.id);
       end if;
     else
-      insert into store_payment_events (
+      insert into public.store_payment_events (
         provider_event_id, event_type, provider_order_id,
         provider_payment_id, body_sha256
       )
@@ -485,7 +485,7 @@ begin
   end if;
 
   select * into payment_row
-  from store_payments
+  from public.store_payments
   where provider_payment_id = p_provider_payment_id
   for update;
 
@@ -499,14 +499,14 @@ begin
 
     payment_is_settled := payment_row.status in ('verified', 'partially_refunded', 'refunded');
     if not payment_is_settled then
-      update store_payments
+      update public.store_payments
       set provider_event_id = coalesce(p_provider_event_id, provider_event_id),
           status = 'failed',
           signature_verified = false
       where id = payment_row.id;
     end if;
   else
-    insert into store_payments (
+    insert into public.store_payments (
       order_id, provider_order_id, provider_payment_id, provider_event_id,
       amount_paise, currency, status, signature_verified
     )
@@ -517,13 +517,13 @@ begin
   end if;
 
   if not payment_is_settled and order_row.status = 'pending' then
-    update store_orders
+    update public.store_orders
     set status = 'failed'
     where id = order_row.id;
   end if;
 
   if p_provider_event_id is not null then
-    update store_payment_events
+    update public.store_payment_events
     set processed_at = coalesce(processed_at, now())
     where provider_event_id = p_provider_event_id;
   end if;
@@ -532,14 +532,14 @@ begin
 end;
 $$;
 
-revoke all on function store_record_failed_payment(text, text, text, text, bigint, text) from public, anon, authenticated;
-grant execute on function store_record_failed_payment(text, text, text, text, bigint, text) to service_role;
+revoke all on function public.store_record_failed_payment(text, text, text, text, bigint, text) from public, anon, authenticated;
+grant execute on function public.store_record_failed_payment(text, text, text, text, bigint, text) to service_role;
 
 -- Captured payment settlement, payment-event bookkeeping, entitlement grants and
 -- order transition share one transaction. The JSON payload is built from the
 -- immutable order-item/component snapshot by server-only code and is checked
 -- again here before any access is granted.
-create or replace function store_settle_captured_payment(
+create or replace function public.store_settle_captured_payment(
   p_provider_order_id text,
   p_provider_payment_id text,
   p_provider_event_id text,
@@ -552,13 +552,13 @@ create or replace function store_settle_captured_payment(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  order_row store_orders%rowtype;
-  existing_payment store_payments%rowtype;
+  order_row public.store_orders%rowtype;
+  existing_payment public.store_payments%rowtype;
   payment_id uuid;
-  event_row store_payment_events%rowtype;
+  event_row public.store_payment_events%rowtype;
   item_row jsonb;
   expected_item record;
   snapshot_row record;
@@ -583,7 +583,7 @@ begin
   end if;
 
   select * into order_row
-  from store_orders
+  from public.store_orders
   where provider_order_id = p_provider_order_id
   for update;
   if not found then
@@ -598,7 +598,7 @@ begin
 
   if p_provider_event_id is not null then
     select * into event_row
-    from store_payment_events
+    from public.store_payment_events
     where provider_event_id = p_provider_event_id
     for update;
 
@@ -612,7 +612,7 @@ begin
         return jsonb_build_object('duplicate', true, 'orderId', order_row.id);
       end if;
     else
-      insert into store_payment_events (
+      insert into public.store_payment_events (
         provider_event_id, event_type, provider_order_id,
         provider_payment_id, body_sha256
       )
@@ -624,7 +624,7 @@ begin
   end if;
 
   select * into existing_payment
-  from store_payments
+  from public.store_payments
   where provider_payment_id = p_provider_payment_id
   for update;
 
@@ -639,7 +639,7 @@ begin
       raise exception 'A refunded payment cannot grant access again';
     end if;
 
-    update store_payments
+    update public.store_payments
     set provider_event_id = coalesce(p_provider_event_id, provider_event_id),
         status = 'verified',
         signature_verified = p_signature_verified,
@@ -647,7 +647,7 @@ begin
     where id = existing_payment.id;
     payment_id := existing_payment.id;
   else
-    insert into store_payments (
+    insert into public.store_payments (
       order_id, provider_order_id, provider_payment_id, provider_event_id,
       amount_paise, currency, status, signature_verified, captured_at
     )
@@ -660,12 +660,12 @@ begin
 
   for expected_item in
     select id, product_id, product_kind_snapshot
-    from store_order_items
+    from public.store_order_items
     where order_id = order_row.id
   loop
     if expected_item.product_kind_snapshot = 'bundle' then
       select count(*) into component_count
-      from store_order_item_components
+      from public.store_order_item_components
       where order_item_id = expected_item.id;
       if component_count = 0 then
         raise exception 'Bundle order item is missing its component snapshot';
@@ -684,13 +684,13 @@ begin
   -- different snapshot component.
   for expected_item in
     select id, product_id, product_kind_snapshot
-    from store_order_items
+    from public.store_order_items
     where order_id = order_row.id
   loop
     if expected_item.product_kind_snapshot = 'bundle' then
       for snapshot_row in
         select component_product_id
-        from store_order_item_components
+        from public.store_order_item_components
         where order_item_id = expected_item.id
       loop
         if not exists (
@@ -727,14 +727,14 @@ begin
     end if;
 
     if not exists (
-      select 1 from store_order_items oi
+      select 1 from public.store_order_items oi
       where oi.id = item_id
         and oi.order_id = order_row.id
         and (
           (oi.product_kind_snapshot = 'single' and source_type_value = 'purchase' and oi.product_id = item_product_id)
           or (oi.product_kind_snapshot = 'bundle' and source_type_value = 'bundle'
               and exists (
-                select 1 from store_order_item_components snapshot
+                select 1 from public.store_order_item_components snapshot
                 where snapshot.order_item_id = oi.id
                   and snapshot.component_product_id = item_product_id
               ))
@@ -744,7 +744,7 @@ begin
     end if;
 
     select * into grant_result
-    from store_grant_entitlement(
+    from public.store_grant_entitlement(
       item_id,
       payment_id,
       order_row.customer_id,
@@ -761,13 +761,13 @@ begin
     );
   end loop;
 
-  update store_orders
+  update public.store_orders
   set status = 'paid',
       paid_at = coalesce(paid_at, now())
   where id = order_row.id;
 
   if p_provider_event_id is not null then
-    update store_payment_events
+    update public.store_payment_events
     set processed_at = coalesce(processed_at, now())
     where provider_event_id = p_provider_event_id;
   end if;
@@ -776,10 +776,10 @@ begin
 end;
 $$;
 
-revoke all on function store_settle_captured_payment(text, text, text, text, bigint, text, boolean, jsonb) from public, anon, authenticated;
-grant execute on function store_settle_captured_payment(text, text, text, text, bigint, text, boolean, jsonb) to service_role;
+revoke all on function public.store_settle_captured_payment(text, text, text, text, bigint, text, boolean, jsonb) from public, anon, authenticated;
+grant execute on function public.store_settle_captured_payment(text, text, text, text, bigint, text, boolean, jsonb) to service_role;
 
-create or replace function store_revoke_entitlement(
+create or replace function public.store_revoke_entitlement(
   p_entitlement_id uuid,
   p_actor_user_id uuid,
   p_reason text
@@ -787,10 +787,10 @@ create or replace function store_revoke_entitlement(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  entitlement_row store_entitlements%rowtype;
+  entitlement_row public.store_entitlements%rowtype;
   active_count integer;
   access_revoked boolean := false;
 begin
@@ -802,7 +802,7 @@ begin
   -- entitlement row. Grant and revoke therefore share one lock order and do
   -- not deadlock when support acts while a payment webhook is settling.
   select * into entitlement_row
-  from store_entitlements
+  from public.store_entitlements
   where id = p_entitlement_id;
   if not found then
     raise exception 'Entitlement was not found';
@@ -813,7 +813,7 @@ begin
   );
 
   select * into entitlement_row
-  from store_entitlements
+  from public.store_entitlements
   where id = p_entitlement_id
   for update;
   if not found then
@@ -823,7 +823,7 @@ begin
     return jsonb_build_object('revoked', false, 'access_revoked', false);
   end if;
 
-  update store_entitlements
+  update public.store_entitlements
   set status = 'revoked',
       revoked_at = now(),
       revoked_by = p_actor_user_id,
@@ -832,13 +832,13 @@ begin
     and status = 'active';
 
   select count(*) into active_count
-  from store_entitlements
+  from public.store_entitlements
   where customer_id = entitlement_row.customer_id
     and product_id = entitlement_row.product_id
     and status = 'active';
 
   if active_count = 0 then
-    update store_product_access
+    update public.store_product_access
     set status = 'revoked',
         revoked_at = now(),
         revoked_by = p_actor_user_id,
@@ -847,7 +847,7 @@ begin
       and status = 'active';
     access_revoked := found;
 
-    insert into store_product_access_events (
+    insert into public.store_product_access_events (
       event_key, access_id, action, actor_user_id, source,
       source_reference, reason
     )
@@ -870,14 +870,14 @@ begin
 end;
 $$;
 
-revoke all on function store_revoke_entitlement(uuid, uuid, text) from public, anon, authenticated;
-grant execute on function store_revoke_entitlement(uuid, uuid, text) to service_role;
+revoke all on function public.store_revoke_entitlement(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.store_revoke_entitlement(uuid, uuid, text) to service_role;
 
 -- Refund lifecycle is one atomic operation. Created/failed events only record
 -- state. Processed events update the refund, payment, order, entitlements and
 -- derived access in one transaction. Repeating a processed event recomputes
 -- safely instead of returning before the consistency work.
-create or replace function store_record_refund_event(
+create or replace function public.store_record_refund_event(
   p_provider_payment_id text,
   p_provider_refund_id text,
   p_amount_paise bigint,
@@ -886,13 +886,13 @@ create or replace function store_record_refund_event(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  payment_ref store_payments%rowtype;
-  payment_row store_payments%rowtype;
-  order_row store_orders%rowtype;
-  refund_row store_refunds%rowtype;
+  payment_ref public.store_payments%rowtype;
+  payment_row public.store_payments%rowtype;
+  order_row public.store_orders%rowtype;
+  refund_row public.store_refunds%rowtype;
   refund_status text;
   refunded_total bigint;
   revoked_count integer := 0;
@@ -912,14 +912,14 @@ begin
   -- order and preventing an order/payment deadlock during concurrent refund and
   -- capture webhooks.
   select * into payment_ref
-  from store_payments
+  from public.store_payments
   where provider_payment_id = p_provider_payment_id;
   if not found then
     raise exception 'Payment for refund was not found';
   end if;
 
   select * into order_row
-  from store_orders
+  from public.store_orders
   where id = payment_ref.order_id
   for update;
   if not found then
@@ -927,7 +927,7 @@ begin
   end if;
 
   select * into payment_row
-  from store_payments
+  from public.store_payments
   where id = payment_ref.id
   for update;
   if not found then
@@ -941,7 +941,7 @@ begin
   end if;
 
   select * into refund_row
-  from store_refunds
+  from public.store_refunds
   where provider_refund_id = p_provider_refund_id
   for update;
 
@@ -961,7 +961,7 @@ begin
       p_status := 'failed';
     end if;
 
-    update store_refunds
+    update public.store_refunds
     set status = case
           when p_status = 'processed' then 'processed'
           when refund_status = 'processed' then 'processed'
@@ -974,7 +974,7 @@ begin
         end
     where id = refund_row.id;
   else
-    insert into store_refunds (
+    insert into public.store_refunds (
       payment_id, provider_refund_id, amount_paise, status, processed_at
     )
     values (
@@ -987,7 +987,7 @@ begin
   end if;
 
   select status into refund_status
-  from store_refunds
+  from public.store_refunds
   where provider_refund_id = p_provider_refund_id;
 
   if refund_status <> 'processed' then
@@ -1000,7 +1000,7 @@ begin
   end if;
 
   select coalesce(sum(amount_paise), 0)::bigint into refunded_total
-  from store_refunds
+  from public.store_refunds
   where payment_id = payment_row.id
     and status = 'processed';
 
@@ -1010,24 +1010,24 @@ begin
 
   if refunded_total < payment_row.amount_paise then
     partial_result := true;
-    update store_payments
+    update public.store_payments
     set status = 'partially_refunded'
     where id = payment_row.id
       and status in ('verified', 'partially_refunded');
 
-    update store_orders
+    update public.store_orders
     set status = 'partially_refunded'
     where id = payment_row.order_id
       and status in ('paid', 'partially_refunded');
   else
     for entitlement_row in
       select id, customer_id, product_id, access_id
-      from store_entitlements
+      from public.store_entitlements
       where payment_id = payment_row.id
         and status = 'active'
       for update
     loop
-      update store_entitlements
+      update public.store_entitlements
       set status = 'revoked',
           revoked_at = now(),
           revocation_reason = 'Verified full Razorpay refund'
@@ -1037,20 +1037,20 @@ begin
       revoked_count := revoked_count + 1;
 
       select count(*) into active_count
-      from store_entitlements
+      from public.store_entitlements
       where customer_id = entitlement_row.customer_id
         and product_id = entitlement_row.product_id
         and status = 'active';
 
       if active_count = 0 then
-        update store_product_access
+        update public.store_product_access
         set status = 'revoked',
             revoked_at = now(),
             revocation_reason = 'No remaining active entitlement after full refund'
         where id = entitlement_row.access_id
           and status = 'active';
 
-        insert into store_product_access_events (
+        insert into public.store_product_access_events (
           event_key, access_id, action, source, source_reference, reason
         )
         values (
@@ -1065,13 +1065,13 @@ begin
       end if;
     end loop;
 
-    update store_payments
+    update public.store_payments
     set status = 'refunded',
         refunded_at = coalesce(refunded_at, now())
     where id = payment_row.id
       and status in ('verified', 'partially_refunded', 'refunded');
 
-    update store_orders
+    update public.store_orders
     set status = 'refunded'
     where id = payment_row.order_id
       and status in ('paid', 'partially_refunded', 'refunded');
@@ -1086,12 +1086,12 @@ begin
 end;
 $$;
 
-revoke all on function store_record_refund_event(text, text, bigint, text) from public, anon, authenticated;
-grant execute on function store_record_refund_event(text, text, bigint, text) to service_role;
+revoke all on function public.store_record_refund_event(text, text, bigint, text) from public, anon, authenticated;
+grant execute on function public.store_record_refund_event(text, text, bigint, text) to service_role;
 
 -- Consuming a guest token and creating its server-side session are one
 -- transaction, so a transient session insert failure cannot burn the only link.
-create or replace function store_consume_guest_claim(
+create or replace function public.store_consume_guest_claim(
   p_token_hash text,
   p_session_hash text,
   p_session_expires_at timestamptz
@@ -1099,11 +1099,11 @@ create or replace function store_consume_guest_claim(
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   token_customer_id uuid;
-  customer_row store_customers%rowtype;
+  customer_row public.store_customers%rowtype;
   consumed_at_value timestamptz := now();
 begin
   if length(coalesce(p_token_hash, '')) <> 64
@@ -1112,7 +1112,7 @@ begin
     raise exception 'Invalid guest claim input';
   end if;
 
-  update store_guest_claim_tokens
+  update public.store_guest_claim_tokens
   set consumed_at = consumed_at_value
   where token_hash = p_token_hash
     and consumed_at is null
@@ -1124,18 +1124,18 @@ begin
   end if;
 
   select * into customer_row
-  from store_customers
+  from public.store_customers
   where id = token_customer_id
   for update;
   if not found or customer_row.user_id is not null or customer_row.customer_type <> 'guest' then
     raise exception 'Invalid or expired claim link';
   end if;
 
-  update store_customers
+  update public.store_customers
   set email_verified_at = coalesce(email_verified_at, consumed_at_value)
   where id = token_customer_id;
 
-  insert into store_guest_claim_sessions (
+  insert into public.store_guest_claim_sessions (
     customer_id, session_hash, expires_at
   )
   values (
@@ -1146,20 +1146,20 @@ begin
 end;
 $$;
 
-revoke all on function store_consume_guest_claim(text, text, timestamptz) from public, anon, authenticated;
-grant execute on function store_consume_guest_claim(text, text, timestamptz) to service_role;
+revoke all on function public.store_consume_guest_claim(text, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.store_consume_guest_claim(text, text, timestamptz) to service_role;
 
 -- Rebuild sales-page blocks atomically. The server validates structured content
 -- and product slugs before calling this function; the function makes the delete
 -- and replacement one transaction and rechecks published product links.
-create or replace function store_replace_sales_page_blocks(
+create or replace function public.store_replace_sales_page_blocks(
   p_page_id uuid,
   p_blocks jsonb
 )
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   block_row jsonb;
@@ -1172,11 +1172,11 @@ begin
   if jsonb_typeof(p_blocks) <> 'array' then
     raise exception 'Sales page blocks must be an array';
   end if;
-  if not exists (select 1 from store_sales_pages where id = p_page_id) then
+  if not exists (select 1 from public.store_sales_pages where id = p_page_id) then
     raise exception 'Sales page was not found';
   end if;
 
-  delete from store_sales_page_blocks where page_id = p_page_id;
+  delete from public.store_sales_page_blocks where page_id = p_page_id;
 
   for block_row in select value from jsonb_array_elements(p_blocks)
   loop
@@ -1190,7 +1190,7 @@ begin
       raise exception 'Sales block product links must be an array';
     end if;
 
-    insert into store_sales_page_blocks (
+    insert into public.store_sales_page_blocks (
       page_id, sort_order, block_type, content
     )
     values (
@@ -1203,7 +1203,7 @@ begin
 
     product_count := jsonb_array_length(coalesce(block_row->'product_ids', '[]'::jsonb));
     select count(*) into valid_product_count
-    from store_products
+    from public.store_products
     where id in (
       select value::uuid
       from jsonb_array_elements_text(coalesce(block_row->'product_ids', '[]'::jsonb))
@@ -1217,13 +1217,13 @@ begin
     for product_value in
       select value from jsonb_array_elements_text(coalesce(block_row->'product_ids', '[]'::jsonb))
     loop
-      insert into store_sales_page_block_products (
+      insert into public.store_sales_page_block_products (
         block_id, product_id, sort_order
       )
       values (
         saved_block_id,
         product_value::uuid,
-        (select count(*) from store_sales_page_block_products where block_id = saved_block_id)
+        (select count(*) from public.store_sales_page_block_products where block_id = saved_block_id)
       );
     end loop;
 
@@ -1232,7 +1232,7 @@ begin
 end;
 $$;
 
-revoke all on function store_replace_sales_page_blocks(uuid, jsonb) from public, anon, authenticated;
-grant execute on function store_replace_sales_page_blocks(uuid, jsonb) to service_role;
+revoke all on function public.store_replace_sales_page_blocks(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.store_replace_sales_page_blocks(uuid, jsonb) to service_role;
 
 commit;

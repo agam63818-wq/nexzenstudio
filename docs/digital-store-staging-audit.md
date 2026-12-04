@@ -1,8 +1,9 @@
 # NexZen Studio Digital Store — Migration, Staging, and Release Audit
 
-**Audit date:** 2026-12-03 UTC  
-**Branch:** `arena/ed4bba0c-nexzenstudio`  
-**Baseline commit:** `cc0642deff4702623cf283404dd09f3414ad8bcd` (`fix: gate preview store fallback safely`)  
+**Audit date:** 2026-12-03 UTC
+**Branch:** `arena/ed4bba0c-nexzenstudio`
+**Repository base commit:** `dae578b1ca060a6f30858deb33981bd71cf6a86f` (`Add files via upload`)
+**Prior Preview baseline deployment:** `cc0642deff4702623cf283404dd09f3414ad8bcd` (`fix: gate preview store fallback safely`)
 **Decision:** **NO-GO for remote migration application or commerce activation**
 
 This is the primary deliverable for the independent Store preparation work. It records what is known, what is not known, the exact local migration dependencies, the safe staging bootstrap, the source-referenced environment variables, read-only verification SQL, the staging test plan, and the final PR gate.
@@ -380,17 +381,45 @@ Auth is platform configuration, not a SQL migration. In an isolated staging proj
 | `store_replace_sales_page_blocks(uuid, jsonb)` | `0015` | `service_role` only | Explicitly restricted and atomic, but intentionally deletes/rebuilds all blocks for a page. Caller must authenticate/authorize the admin and validate the payload. |
 | `store_release_coupon_reservation(uuid)` | `0016` | `service_role` only | Explicitly restricted; deletes only the failed-order reservation and decrements the counter. |
 | `store_reserve_coupon(...)` | `0016` | `service_role` only | Explicitly restricted; locks the order/coupon and validates server-computed discount values. |
-| `store_release_coupon_after_failed_order()` | `0016` trigger function | **No explicit revoke/grant in the prepared file** | Required follow-up: verify the resulting ACL and add an explicit untrusted-role revoke in the approved staging migration/review. It is only intended to execute from the `store_orders` trigger. |
+| `store_release_coupon_after_failed_order()` | `0016` trigger function | `service_role` only | **Fixed:** the migration now explicitly revokes `EXECUTE` from `public`, `anon`, and `authenticated`, then grants `EXECUTE` only to `service_role`. The trigger remains the only intended invocation path; the function calls the already restricted `store_release_coupon_reservation(uuid)`. |
 
 The non-`SECURITY DEFINER` trigger helpers (`store_touch_updated_at`, immutability helpers, monotonic-state helper, and `store_touch_settings_updated_at`) still need trigger-definition and ownership verification, but they are not privilege-escalation RPCs.
 
 ### 6.2 Definer hardening and admin authorization findings
 
-- Every Store `SECURITY DEFINER` body sets `search_path = public`, but most relation names are unqualified. Before activation, the staging review should confirm that untrusted roles cannot create/shadow objects in the search path and should prefer explicit `public.` qualification and a pinned safe path including `pg_temp` last. This audit did not alter the prepared SQL.
+- **Fixed in the prepared migrations:** all 13 Store `SECURITY DEFINER` functions across `0013`, `0015`, and `0016` now pin `search_path = pg_catalog, public, pg_temp`. Store relation references, Store function calls, `%rowtype` references, function declarations, and trigger invocations in the hardened paths are explicitly schema-qualified with `public.`; `pg_temp` is last and no untrusted schema is searched.
+- Migrations `0011`, `0012`, and `0014` contain no `SECURITY DEFINER` function. Their timestamp/immutability/transition helpers remain non-definer trigger functions; this review did not broaden their grants or convert them to definers.
+- **Ownership:** the SQL does not transfer function ownership. The future migration executor must be a trusted database owner (normally `postgres`/the approved Supabase migration owner), and the read-only verification now reports the owner and fails its `security_regression_pass` result for a missing routine, untrusted owner, unsafe path, or unexpected ACL. The connected project has no Store routines, so no live Store owner can be claimed here.
 - The current remote `is_admin()` owner is `postgres`, and its ACL excludes `anon`/`PUBLIC`. Preserve that posture. Do not broaden it to anonymous callers.
 - RLS admin policies use `is_admin()`; any authenticated user whose exact Auth ID is present in `public.admins` is an admin. There is no separate application role in the database. Admin-row creation must therefore be a protected staging bootstrap step.
-- Server actions currently use `requireStoreAdmin()` before manual grants, revocations, product, page, coupon, and refund administration. Webhook and checkout RPCs are server-only and must remain inaccessible to browser clients.
-- RLS is not a substitute for table grants. Verify `information_schema.role_table_grants`, routine ACLs, trigger ownership, and `pg_policies` together.
+- Server actions currently use `requireStoreAdmin()` before manual grants, revocations, product, page, coupon, and refund administration. Webhook and checkout RPCs are server-only and must remain inaccessible to browser clients. The `SECURITY DEFINER` functions remain service-role-only because the definer owner can operate beyond ordinary caller RLS; callers must establish provider verification or admin authorization before invoking them.
+- No RLS policy, table grant, Storage policy, or existing CMS object was weakened or changed by this hardening. RLS and grants must still be verified together: `SECURITY DEFINER` is not a substitute for row policies, and row policies are not a substitute for routine/table ACLs.
+
+### 6.3 Security blocker resolution record
+
+The two blockers from the prior audit were reviewed and resolved in the prepared local SQL; this is **not** evidence that they are applied remotely:
+
+1. `store_release_coupon_after_failed_order()` was inspected as a trigger function. Its `SECURITY DEFINER` body has the locked path `pg_catalog, public, pg_temp`, calls only `public.store_release_coupon_reservation(new.id)`, and now has the exact ACL:
+
+   ```sql
+   revoke all on function public.store_release_coupon_after_failed_order() from public, anon, authenticated;
+   grant execute on function public.store_release_coupon_after_failed_order() to service_role;
+   ```
+
+2. The 12 other Store definers were inspected for the same path/reference/ACL contract. Every one has explicit revocation from `public`, `anon`, and `authenticated` and an explicit `service_role` execute grant. No Store definer was added in `0011`, `0012`, or `0014`.
+3. The security regression test statically enumerates all 13 expected routines, parses each function body, rejects unqualified `store_*` references, checks the safe path, checks the exact function-signature ACL statements, and rejects unreviewed definers in the remaining Store migrations.
+4. `docs/staging-readonly-verification.sql` now includes a read-only catalog query that reports each expected routine's owner, `SECURITY DEFINER` flag, pinned path, `service_role` execute grant, untrusted-role execute flags, and a `security_regression_pass` boolean. It has not been run against the connected project because that project has no Store schema and remote execution remains out of scope.
+
+### 6.4 Local validation of the hardening
+
+- `npm run lint` — passed.
+- `npx tsc --noEmit` — passed.
+- `npm run build` — passed; Next.js emitted only the existing edge-runtime static-generation warning.
+- `node --test tests/*.mjs` — 19 passed, 5 explicitly skipped for unavailable live staging/provider fixtures, 0 failed.
+- `node --check tests/store-security-contracts.test.mjs` and `node --check tests/store-operations-contracts.test.mjs` — passed.
+- Static migration security scan — passed for exactly 13 Store `SECURITY DEFINER` functions, each with the pinned path and no unqualified `store_*` body reference.
+- `git diff --cached --check` — passed.
+- A PostgreSQL parser/`psql` was not available in the workspace; no SQL was sent to Supabase. The static checks are not a substitute for applying and verifying the files in an isolated PostgreSQL staging target.
 
 ## 7. Clean staging bootstrap plan that preserves production CMS
 
@@ -555,7 +584,7 @@ The companion file [`docs/staging-readonly-verification.sql`](./staging-readonly
 - local/remote migration ledger visibility;
 - required CMS and all 25 Store tables;
 - columns, constraints, foreign keys, indexes, RLS enabled/forced state;
-- all expected functions, definitions, owners, security-definer flags, search paths, and ACLs;
+- all expected functions, definitions, owners, security-definer flags, search paths, and ACLs, including the `security_regression_pass` query for all 13 Store definers;
 - all expected triggers and trigger definitions;
 - Store/CMS/Storage policies and table/routine grants;
 - Storage bucket visibility, limits, and MIME settings;
@@ -613,10 +642,10 @@ These hashes identify the prepared local files reviewed in this audit; they are 
 b3100cbe00e6ed3320a7aaa2c272dccc04292a2558bcd686cbd0172d06ee16cc  supabase/migrations/0004_admin_cms_upgrade.sql
 2718ef1bfb3cc0d7524fdb964236b696b337555fcbc7b6a848b80992edc11ecf  supabase/migrations/0011_store_catalog.sql
 2af3438695a40b8fc25743151c660cdcceb0b653d64ad983442837eaa2bead9f  supabase/migrations/0012_store_sales_pages.sql
-998a19fe6f6624e2ebe989070805ffb6dcbf129970458382bdc839a3f22b9fa9  supabase/migrations/0013_store_access_storage.sql
+aac261ada59d66bb06f1628d5ddf7bc03d568d8d1d4bb8986e7723f6fa0949ec  supabase/migrations/0013_store_access_storage.sql
 b24191a0fdbfca0d250ba60d395291c750902250ca342a0336cd6c29e5378dd5  supabase/migrations/0014_store_payments_entitlements.sql
-5b99bbfabdbca9aa7f6100e74ed1e3805cdc130afb841967202e8a8c11daf728  supabase/migrations/0015_store_commerce_hardening.sql
-3f670bcfa6642af175d0e4225f330a94aa1a80d3a81db84847af0527ac62be0f  supabase/migrations/0016_store_operations.sql
+36a8a7affbbf354d8af03a23ab99c711160c33647c408ca93be9330ffa3c0976  supabase/migrations/0015_store_commerce_hardening.sql
+b134776abb1d15df52819ebc0020b6a857bfc2ef45b1760ec9b7ce8f948222d9  supabase/migrations/0016_store_operations.sql
 ```
 
 ## Appendix B — known source paths

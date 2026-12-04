@@ -193,6 +193,78 @@ where routine_schema = 'public'
   and (routine_name = 'is_admin' or routine_name like 'store_%')
 order by routine_name, specific_name, grantee, privilege_type;
 
+-- 9a. Security regression summary for every Store SECURITY DEFINER routine.
+-- Every row must return security_regression_pass = true. The owner must be a
+-- trusted migration owner (normally postgres/supabase_admin), not an untrusted
+-- API role. No direct anon/authenticated/PUBLIC EXECUTE is allowed.
+with expected(function_name, identity_arguments) as (
+  values
+    ('store_consume_guest_claim_rate_limit', 'text, integer, integer'),
+    ('store_claim_checkout_idempotency', 'text, text, text, integer'),
+    ('store_bind_checkout_idempotency', 'text, text, text, uuid'),
+    ('store_grant_entitlement', 'uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb'),
+    ('store_record_failed_payment', 'text, text, text, text, bigint, text'),
+    ('store_settle_captured_payment', 'text, text, text, text, bigint, text, boolean, jsonb'),
+    ('store_revoke_entitlement', 'uuid, uuid, text'),
+    ('store_record_refund_event', 'text, text, bigint, text'),
+    ('store_consume_guest_claim', 'text, text, timestamptz'),
+    ('store_replace_sales_page_blocks', 'uuid, jsonb'),
+    ('store_release_coupon_reservation', 'uuid'),
+    ('store_reserve_coupon', 'text, uuid, uuid, bigint, bigint'),
+    ('store_release_coupon_after_failed_order', '')
+), routines as (
+  select e.function_name,
+         e.identity_arguments,
+         p.oid,
+         p.proowner,
+         p.prosecdef,
+         p.proconfig,
+         coalesce(bool_or(a.privilege_type = 'EXECUTE' and a.grantee = 0), false) as public_execute,
+         coalesce(bool_or(a.privilege_type = 'EXECUTE' and r.rolname = 'anon'), false) as anon_execute,
+         coalesce(bool_or(a.privilege_type = 'EXECUTE' and r.rolname = 'authenticated'), false) as authenticated_execute,
+         coalesce(bool_or(a.privilege_type = 'EXECUTE' and r.rolname = 'service_role'), false) as service_role_execute,
+         coalesce(bool_or(
+           a.privilege_type = 'EXECUTE'
+           and a.grantee <> 0
+           and a.grantee <> p.proowner
+           and r.rolname <> 'service_role'
+         ), false) as unexpected_execute
+  from expected e
+  left join pg_proc p
+    on p.pronamespace = 'public'::regnamespace
+   and p.proname = e.function_name
+   and pg_get_function_identity_arguments(p.oid) = e.identity_arguments
+  left join lateral aclexplode(
+    case when p.oid is null then '{}'::aclitem[]
+         else coalesce(p.proacl, acldefault('f', p.proowner))
+    end
+  ) a on true
+  left join pg_roles r on r.oid = a.grantee
+  group by e.function_name, e.identity_arguments, p.oid, p.proowner, p.prosecdef, p.proconfig
+)
+select function_name,
+       identity_arguments,
+       (oid is not null) as exists,
+       case when oid is null then null else pg_get_userbyid(proowner) end as owner_role,
+       coalesce(prosecdef, false) as security_definer,
+       coalesce(proconfig @> array['search_path=pg_catalog, public, pg_temp'], false) as safe_search_path,
+       service_role_execute,
+       public_execute,
+       anon_execute,
+       authenticated_execute,
+       unexpected_execute,
+       (oid is not null
+        and prosecdef
+        and proconfig @> array['search_path=pg_catalog, public, pg_temp']
+        and service_role_execute
+        and not public_execute
+        and not anon_execute
+        and not authenticated_execute
+        and not unexpected_execute
+        and pg_get_userbyid(proowner) in ('postgres', 'supabase_admin')) as security_regression_pass
+from routines
+order by function_name;
+
 -- 10. Trigger definitions. Internal PostgreSQL triggers are excluded.
 select n.nspname as schema_name,
        c.relname as relation_name,
