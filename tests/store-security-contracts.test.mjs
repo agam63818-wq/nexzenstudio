@@ -155,7 +155,7 @@ test('buyer login, signup, email callback and safe return path are present', asy
   assert.match(callback, /startsWith\('\/'\)/);
 });
 
-test('mock catalog fallback is explicit and cannot activate in production; sitemap never emits mocks in production', async () => {
+test('mock catalog fallback is Preview-only and cannot activate in Production; sitemap never emits mocks in production', async () => {
   const commerce = await source('src/lib/store/commerce.ts');
   const storePage = await source('src/app/store/page.tsx');
   const productPage = await source('src/app/p/[slug]/page.tsx');
@@ -163,8 +163,9 @@ test('mock catalog fallback is explicit and cannot activate in production; sitem
   const sitemap = await source('src/app/sitemap.ts');
   const envExample = await source('.env.example');
 
-  assert.match(commerce, /process\.env\.NODE_ENV !== 'production'/);
+  assert.match(commerce, /process\.env\.VERCEL_ENV === 'preview'/);
   assert.match(commerce, /STORE_ALLOW_MOCK_FALLBACK === 'true'/);
+  assert.doesNotMatch(commerce, /process\.env\.NODE_ENV !== 'production'/);
   assert.match(storePage, /isStorePreviewFallbackAllowed/);
   assert.match(productPage, /isStorePreviewFallbackAllowed/);
   assert.match(salesPage, /isStorePreviewFallbackAllowed/);

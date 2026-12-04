@@ -10,7 +10,26 @@ const DEFAULT_CURRENCY = 'INR';
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
 
 export function isStorePreviewFallbackAllowed() {
-  return process.env.NODE_ENV !== 'production' && process.env.STORE_ALLOW_MOCK_FALLBACK === 'true';
+  // Vercel Preview builds use NODE_ENV=production too. Keep the mock catalog
+  // opt-in scoped to Vercel's non-production Preview environment explicitly.
+  return process.env.VERCEL_ENV === 'preview' && process.env.STORE_ALLOW_MOCK_FALLBACK === 'true';
+}
+
+function errorText(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && 'message' in error) return String(error.message);
+  return String(error ?? '');
+}
+
+export function getStoreDataDiagnostic(error: unknown) {
+  const message = errorText(error).toLowerCase();
+  if (message.includes('supabase service-role') || message.includes('supabase public') || message.includes('next_public_supabase') || message.includes('supabase_service_role_key')) {
+    return 'The Digital Store cannot reach Supabase because its server configuration is incomplete. Configure the Preview Supabase URL, public key and server-only service-role key; secret values are never shown here.';
+  }
+  if (message.includes('store_products') || message.includes('schema cache') || (message.includes('relation') && message.includes('does not exist'))) {
+    return 'The Digital Store database schema is not available in this environment. The public store_products table and related store tables are still pending in staging; no database changes were attempted.';
+  }
+  return 'The Digital Store catalog could not be loaded. Check the Preview Supabase configuration and staging Store schema, then try again.';
 }
 
 export type StoreProductRecord = {

@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Compass, ShieldCheck } from 'lucide-react';
 import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
-import { getPublishedStoreProducts, getPublicAssetUrl, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedStoreProducts, getPublicAssetUrl, getStoreDataDiagnostic, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { StoreCatalogBrowser } from '@/components/store/store-catalog-browser';
 import { StoreHeader } from '@/components/store/store-header';
+import { StoreDiagnosticState } from '@/components/store/store-status-state';
 
 export const metadata: Metadata = {
   title: 'Digital Store',
@@ -19,8 +20,12 @@ export default async function StorePage() {
   try {
     liveProducts = await getPublishedStoreProducts();
   } catch (error) {
-    if (!allowPreviewFallback) throw error;
-    liveProducts = null;
+    if (allowPreviewFallback) {
+      console.warn('[store] Using the explicitly enabled Vercel Preview mock catalog:', getStoreDataDiagnostic(error));
+      liveProducts = null;
+    } else {
+      return <StoreDiagnosticState description={getStoreDataDiagnostic(error)} />;
+    }
   }
   const products = liveProducts === null ? MOCK_PRODUCTS : liveProducts.map((product) => storeProductToMockProduct(product, undefined, getPublicAssetUrl(product.cover_path)));
   const usingPreviewCatalog = liveProducts === null;

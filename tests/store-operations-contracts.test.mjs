@@ -92,6 +92,8 @@ test('store polish keeps preview flows safe, recoverable and accessible across b
   const checkout = await source('src/app/checkout/page.tsx');
   const checkoutPreview = await source('src/components/store/checkout-preview.tsx');
   const states = await source('src/components/store/store-status-state.tsx');
+  const commerce = await source('src/lib/store/commerce.ts');
+  const supabaseAdmin = await source('src/lib/supabase/admin.ts');
   const formButton = await source('src/components/admin/store/store-form-button.tsx');
   const products = await source('src/app/admin/(dashboard)/store/products/page.tsx');
   const newProduct = await source('src/app/admin/(dashboard)/store/products/new/page.tsx');
@@ -106,7 +108,11 @@ test('store polish keeps preview flows safe, recoverable and accessible across b
   assert.match(checkout, /CheckoutPreview/);
   assert.match(checkout, /isStorePreviewFallbackAllowed/);
   assert.match(checkoutPreview, /No payment data is collected in preview mode/);
-  assert.match(states, /Try again/);
+  assert.doesNotMatch(checkoutPreview, /create-order|Razorpay Checkout/);
+  assert.match(commerce, /process\.env\.VERCEL_ENV === 'preview'/);
+  assert.match(commerce, /getStoreDataDiagnostic/);
+  assert.match(supabaseAdmin, /Missing environment variables/);
+  assert.match(states, /Digital Store is not connected/);
   assert.match(states, /Back to store/);
   assert.match(formButton, /useFormStatus/);
   assert.match(formButton, /aria-busy/);
