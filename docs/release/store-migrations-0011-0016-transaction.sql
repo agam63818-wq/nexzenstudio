@@ -324,7 +324,7 @@ create table public.store_product_access (
   id uuid primary key default gen_random_uuid(),
   customer_id uuid not null references public.store_customers(id) on delete restrict,
   product_id uuid not null references public.store_products(id) on delete restrict,
-  status text not null default 'active' check (status in ('active', 'revoked')),
+  status text not null default 'active',
   revoked_at timestamptz,
   revoked_by uuid references auth.users(id) on delete set null,
   revocation_reason text,
