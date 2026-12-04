@@ -34,7 +34,7 @@ concurrency:
 
 env:
   APPROVED_RELEASE_SHA: f3fa1dceb6e6a35a2490e61a597243360be30c56
-  APPROVED_BRANCH: arena/ed4bba0c-nexzenstudio
+  APPROVED_BRANCH: main
   SUPABASE_PROJECT_REF: yeuadgcepwrjnnnsfldk
   PREFLIGHT_SQL_SHA256: 817818c69128f88c8c894e8853296d35f58846a96ac46260873acdb050cf0e6c
   CMS_INVARIANTS_SQL_SHA256: be703af74d23940f0217099b062bb5e37d663b997e1383604b3bcfb2b34a51c0
@@ -241,25 +241,20 @@ jobs:
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/store-release-evidence"
-          psql -X -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off -P pager=off \
-            -f workflow/docs/staging-readonly-verification.sql \
-            > "$evidence/preflight-catalog.txt" \
-            2> "$evidence/preflight-catalog.stderr.txt"
-          test ! -s "$evidence/preflight-catalog.stderr.txt" || {
-            echo 'STOP: read-only preflight emitted an error.' >&2
-            exit 1
-          }
+          # The general catalog verifier references Store tables that do not
+          # exist before apply. Preflight uses the dedicated read-only CMS and
+          # Store gate queries below; the full verifier runs post-apply.
 
           cat > "$evidence/expected-ledger-versions.txt" <<'EOF'
-          0001
-          0002
-          0003
-          0004
-          0005
-          0006
-          0007
-          0008
-          0010
+          20260724150406
+          20260724150416
+          20260724150428
+          20260724150609
+          20260727134726
+          20260728065154
+          20260728065227
+          20260728065738
+          20260728082925
           EOF
           psql -X -qAt -v ON_ERROR_STOP=1 \
             -c 'select version from supabase_migrations.schema_migrations order by version;' \
@@ -494,14 +489,9 @@ jobs:
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/store-release-evidence"
-          psql -X -v ON_ERROR_STOP=1 -v ON_ERROR_ROLLBACK=off -P pager=off \
-            -f workflow/docs/staging-readonly-verification.sql \
-            > "$evidence/preapply-catalog.txt" \
-            2> "$evidence/preapply-catalog.stderr.txt"
-          test ! -s "$evidence/preapply-catalog.stderr.txt" || {
-            echo 'STOP: pre-apply read-only reconfirmation failed.' >&2
-            exit 1
-          }
+          # Reconfirm the migration ledger, CMS invariants, and Store absence
+          # directly below; the full catalog verifier requires Store tables.
+
           psql -X -qAt -F $'\t' -v ON_ERROR_STOP=1 \
             -c 'select version, name from supabase_migrations.schema_migrations order by version;' \
             > "$evidence/preapply-ledger.tsv"
