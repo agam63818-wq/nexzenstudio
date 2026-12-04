@@ -74,11 +74,11 @@ jobs:
             echo 'STOP: dispatch this workflow only from the approved release branch.' >&2
             exit 1
           }
-          test "$REQUESTED_CONFIRMATION" = 'NO' || test "$REQUESTED_CONFIRMATION" = 'APPLY_STORE_PRODUCTION' || {
+          test "$REQUESTED_CONFIRMATION" = 'NO' || test "$REQUESTED_CONFIRMATION" = 'false' || test "$REQUESTED_CONFIRMATION" = 'APPLY_STORE_PRODUCTION' || {
             echo 'STOP: unexpected confirmation input.' >&2
             exit 1
           }
-          test "$REQUESTED_LEDGER_STATE" = 'NO' || test "$REQUESTED_LEDGER_STATE" = 'PRESERVE_UNRESOLVED_0009' || {
+          test "$REQUESTED_LEDGER_STATE" = 'NO' || test "$REQUESTED_LEDGER_STATE" = 'false' || test "$REQUESTED_LEDGER_STATE" = 'PRESERVE_UNRESOLVED_0009' || {
             echo 'STOP: unexpected ledger-state confirmation input.' >&2
             exit 1
           }
