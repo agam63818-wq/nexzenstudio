@@ -149,11 +149,28 @@ jobs:
             echo 'STOP: this job must run on Ubuntu 24.04 (noble).' >&2
             exit 1
           }
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          apt_log="$RUNNER_TEMP/store-release-evidence/apt-install.log"
+          : > "$apt_log"
+          apt_update() {
+            local attempt
+            for attempt in 1 2 3; do
+              if sudo apt-get -o Acquire::Retries=3 update 2>&1 | tee -a "$apt_log"; then
+                return 0
+              fi
+              echo "apt-get update failed on attempt $attempt/3" | tee -a "$apt_log" >&2
+              test "$attempt" -lt 3 || return 1
+              sleep "$((attempt * 5))"
+            done
+          }
+          apt_update
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            ca-certificates curl gnupg 2>&1 | tee -a "$apt_log"; then
+            echo 'STOP: prerequisite package installation failed.' >&2
+            exit 1
+          fi
           key_tmp="$(mktemp)"
           trap 'rm -f -- "$key_tmp"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
             https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             --output "$key_tmp"
           fingerprint="$(gpg --show-keys --with-colons "$key_tmp" \
@@ -168,23 +185,52 @@ jobs:
           printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
             "$VERSION_CODENAME" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update
+          apt_update
+          metadata="$RUNNER_TEMP/store-release-evidence/postgresql-client-17-apt-metadata.txt"
+          {
+            echo '--- apt-cache policy postgresql-client-17 ---'
+            apt-cache policy postgresql-client-17
+            echo '--- apt-cache madison postgresql-client-17 ---'
+            apt-cache madison postgresql-client-17
+          } 2>&1 | tee "$metadata"
           package_version="$(apt-cache madison postgresql-client-17 \
             | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
           test -n "$package_version" || {
             echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
             exit 1
           }
-          sudo apt-get install --yes --no-install-recommends \
-            "postgresql-client-17=$package_version"
-          case "$(psql --version)" in
+          case "$package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: selected PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$package_version" > "$RUNNER_TEMP/store-release-evidence/postgresql-client-17-package-version.txt"
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            "postgresql-client-17=$package_version" 2>&1 \
+            | tee "$RUNNER_TEMP/store-release-evidence/postgresql-client-install.log"; then
+            echo 'STOP: exact PostgreSQL client 17.6 package installation failed.' >&2
+            exit 1
+          fi
+          installed_package_version="$(dpkg-query --showformat='${Version}\n' --show postgresql-client-17)"
+          printf '%s\n' "$installed_package_version" > "$RUNNER_TEMP/store-release-evidence/postgresql-client-installed-version.txt"
+          case "$installed_package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: installed PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          psql_version="$(psql --version)"
+          printf '%s\n' "$psql_version" > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
+          case "$psql_version" in
             'psql (PostgreSQL) 17.6'*) ;;
             *)
               echo 'STOP: installed psql is not version 17.6.' >&2
               exit 1
               ;;
           esac
-          psql --version > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
 
       - name: Verify bundle checksums and contract tests
         working-directory: release
@@ -416,11 +462,28 @@ jobs:
             echo 'STOP: this job must run on Ubuntu 24.04 (noble).' >&2
             exit 1
           }
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          apt_log="$RUNNER_TEMP/store-release-evidence/apt-install.log"
+          : > "$apt_log"
+          apt_update() {
+            local attempt
+            for attempt in 1 2 3; do
+              if sudo apt-get -o Acquire::Retries=3 update 2>&1 | tee -a "$apt_log"; then
+                return 0
+              fi
+              echo "apt-get update failed on attempt $attempt/3" | tee -a "$apt_log" >&2
+              test "$attempt" -lt 3 || return 1
+              sleep "$((attempt * 5))"
+            done
+          }
+          apt_update
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            ca-certificates curl gnupg 2>&1 | tee -a "$apt_log"; then
+            echo 'STOP: prerequisite package installation failed.' >&2
+            exit 1
+          fi
           key_tmp="$(mktemp)"
           trap 'rm -f -- "$key_tmp"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
             https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             --output "$key_tmp"
           fingerprint="$(gpg --show-keys --with-colons "$key_tmp" \
@@ -435,23 +498,52 @@ jobs:
           printf 'deb [signed-by=/etc/apt/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
             "$VERSION_CODENAME" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update
+          apt_update
+          metadata="$RUNNER_TEMP/store-release-evidence/postgresql-client-17-apt-metadata.txt"
+          {
+            echo '--- apt-cache policy postgresql-client-17 ---'
+            apt-cache policy postgresql-client-17
+            echo '--- apt-cache madison postgresql-client-17 ---'
+            apt-cache madison postgresql-client-17
+          } 2>&1 | tee "$metadata"
           package_version="$(apt-cache madison postgresql-client-17 \
             | awk '$3 ~ /^17\.6-/ { print $3; exit }')"
           test -n "$package_version" || {
             echo 'STOP: the exact PostgreSQL client 17.6 package is unavailable.' >&2
             exit 1
           }
-          sudo apt-get install --yes --no-install-recommends \
-            "postgresql-client-17=$package_version"
-          case "$(psql --version)" in
+          case "$package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: selected PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$package_version" > "$RUNNER_TEMP/store-release-evidence/postgresql-client-17-package-version.txt"
+          if ! sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \
+            "postgresql-client-17=$package_version" 2>&1 \
+            | tee "$RUNNER_TEMP/store-release-evidence/postgresql-client-install.log"; then
+            echo 'STOP: exact PostgreSQL client 17.6 package installation failed.' >&2
+            exit 1
+          fi
+          installed_package_version="$(dpkg-query --showformat='${Version}\n' --show postgresql-client-17)"
+          printf '%s\n' "$installed_package_version" > "$RUNNER_TEMP/store-release-evidence/postgresql-client-installed-version.txt"
+          case "$installed_package_version" in
+            17.6-*) ;;
+            *)
+              echo 'STOP: installed PostgreSQL package is not version 17.6.' >&2
+              exit 1
+              ;;
+          esac
+          psql_version="$(psql --version)"
+          printf '%s\n' "$psql_version" > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
+          case "$psql_version" in
             'psql (PostgreSQL) 17.6'*) ;;
             *)
               echo 'STOP: installed psql is not version 17.6.' >&2
               exit 1
               ;;
           esac
-          psql --version > "$RUNNER_TEMP/store-release-evidence/psql-version.txt"
 
       - name: Inject Session Pooler password into mode-600 PGPASSFILE
         env:
