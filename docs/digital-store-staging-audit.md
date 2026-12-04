@@ -19,6 +19,9 @@ No production Supabase object, production setting, production row, Storage bucke
 - Local TypeScript, ESLint, production build, contract tests, and `git diff --check` passed.
 - The Preview deployment for `cc0642d` completed successfully, including Vercel Preview Comments with no unresolved feedback.
 - The connected Supabase project was inspected only through read-only operations.
+- Added `tests/store-compatibility-contracts.test.mjs`, a local static guard for CMS non-interference, server-side ON/OFF gating, and private Storage boundaries.
+- The complete local test suite now reports **22 passed, 5 explicitly skipped, 0 failed**. The five skips are the documented real-database/provider/Auth/Storage tracks below.
+- Local syntax/static checks, TypeScript, lint, production build, and `git diff --check` remain required release checks; none substitutes for the blocked isolated-staging verification.
 
 ### P0 blockers before a real Store staging run
 
@@ -29,6 +32,7 @@ No production Supabase object, production setting, production row, Storage bucke
 5. **No isolated end-to-end staging run has passed.** Admin, product, bundle, coupon, buyer-access, private-download, Auth, Storage, Razorpay Test Mode, and guest-email scenarios remain not run.
 6. **Current Auth configuration is not staging configuration.** The observed project has a localhost site URL and an existing production Vercel URL allow-list; do not change it as part of this audit.
 7. **Vercel encrypted environment values could not be inspected.** The Vercel CLI returned `login_required`; the names and scope checklist below is complete, but actual Preview values still require an authorized project owner.
+8. **Sales-page OFF state is not a checkout gate.** Public sales-page reads and product links require `status = 'published'`, and product checkout requires a published product, but `createCheckoutOrder` accepts product slugs without a sales-page identifier. Unpublishing/archiving a page therefore does not disable direct purchase of a still-published product. This is an application requirement/design decision that must be resolved before claiming page-level ON/OFF enforcement; it was not silently changed during this read-only review.
 
 ### Remaining non-blocking preparation
 
@@ -46,9 +50,13 @@ No production Supabase object, production setting, production row, Storage bucke
 - Health observed: `ACTIVE_HEALTHY`
 - PostgreSQL observed: `17.6.1`
 
-The remote public schema currently contains 18 CMS base tables: `admins`, `analytics`, `apks`, `blogs`, `categories`, `comments`, `downloads`, `gallery`, `games`, `image_prompts`, `likes`, `prompts`, `resources`, `settings`, `tags`, `tools`, `video_prompts`, and `views`. The inspected public tables have RLS enabled and were not forced-RLS. No `store_*` table, Store routine, Store policy, or `store-*` Storage bucket was found.
+Remote metadata confirms the project is healthy, but this review must keep a strict evidence boundary: the available connector calls exposed project health, migration names/timestamps, and Auth configuration, not a complete live PostgreSQL catalog dump. The statements below therefore distinguish prior/available metadata evidence from facts that remain unverified in this pass.
 
-Observed extensions include `pgcrypto`, `pg_trgm`, `pg_stat_statements`, `uuid-ossp`, `plpgsql`, and `supabase_vault`. This supports `gen_random_uuid()` and trigram indexes in the current project, but the same must be checked in the future staging target.
+**Observed/previously recorded remote baseline:** the public schema was reported to contain 18 CMS base tables: `admins`, `analytics`, `apks`, `blogs`, `categories`, `comments`, `downloads`, `gallery`, `games`, `image_prompts`, `likes`, `prompts`, `resources`, `settings`, `tags`, `tools`, `video_prompts`, and `views`; the inspected CMS tables were reported with RLS enabled and not forced-RLS. No `store_*` table, Store routine, Store policy, or `store-*` Storage bucket was found in that prior targeted catalog audit. This is not a newly executed SQL result, and no SQL was executed during this review.
+
+**Not established remotely under the current restriction:** exact CMS columns, constraints, indexes, policies, table grants, function bodies/ACLs, trigger definitions, Storage object policies, bucket rows/settings, or Store absence/parity by a fresh SQL catalog query. `docs/staging-readonly-verification.sql` remains an unexecuted artifact. The required read-only evidence package must be collected by an authorized owner/operator through an approved metadata or schema-export path before any application decision.
+
+Observed extensions were previously recorded as `pgcrypto`, `pg_trgm`, `pg_stat_statements`, `uuid-ossp`, `plpgsql`, and `supabase_vault`. This supports `gen_random_uuid()` and trigram indexes in the previously observed project, but the same must be checked in the future staging target.
 
 The current remote `public.is_admin()` definition is:
 
@@ -228,7 +236,7 @@ store_analytics_events
 store_settings
 ```
 
-A new read-only check of all 25 expected names returned `exists = false` for every one in the connected project. This is expected evidence for the current no-go decision, not a reason to apply them there.
+A prior targeted catalog audit reported `exists = false` for every one of the 25 expected names in the connected project. Because no fresh SQL/catalog query was run during this review, treat that as recorded prior evidence rather than a newly verified observation. It remains consistent with the no-go decision and is not a reason to apply the files there.
 
 ### 5.3 Required functions
 
@@ -283,7 +291,7 @@ The immutable order-item triggers must remain active even for service-role write
 
 ### 5.5 RLS policies
 
-**CMS baseline:** `0001` creates admin-all policies for the CMS tables, public published-read policies for `prompts`, `image_prompts`, `video_prompts`, `games`, `apks`, `blogs`, and `resources`, and public reads for `categories`, `tags`, and `settings`; `0002` adds `tools_public_read`/`tools_admin_all`; `0003` adds `gallery_public_read`/`gallery_admin_all`. The remote project currently reports these CMS policies, all with `is_admin()` for admin writes.
+**CMS baseline:** local `0001` creates admin-all policies for the CMS tables, public published-read policies for `prompts`, `image_prompts`, `video_prompts`, `games`, `apks`, `blogs`, and `resources`, and public reads for `categories`, `tags`, and `settings`; local `0002` adds `tools_public_read`/`tools_admin_all`; local `0003` adds `gallery_public_read`/`gallery_admin_all`. Prior remote evidence reported corresponding CMS policies, but exact remote definitions and grants are unavailable without an approved catalog/schema export. Do not treat the local files or policy names as proof of remote parity.
 
 **Catalog and sales pages:**
 
@@ -348,7 +356,7 @@ store_public_assets_read
 store_private_assets_admin_read
 ```
 
-There is intentionally no direct buyer `SELECT` policy for `store-private`. The protected download route rechecks a current `store_product_access` row and active `store_entitlements` row, then creates a five-minute signed URL. Verify that an existing bucket with either name has exactly compatible visibility, size, and MIME settings before applying any future staging migration. Never point `STORE_PRIVATE_BUCKET` at `store-public`.
+There is intentionally no direct buyer `SELECT` policy for `store-private`. The protected download route rechecks a current `store_product_access` row and active `store_entitlements` row, then creates a five-minute signed URL. This is verified from local migration and route source, not from live Storage policy execution. Verify that an existing bucket with either name has exactly compatible visibility, size, and MIME settings before applying any future staging migration. Never point `STORE_PRIVATE_BUCKET` at `store-public`.
 
 ### 5.7 Auth configuration required for staging
 
@@ -397,7 +405,7 @@ The non-`SECURITY DEFINER` trigger helpers (`store_touch_updated_at`, immutabili
 
 ### 6.3 Security blocker resolution record
 
-The two blockers from the prior audit were reviewed and resolved in the prepared local SQL; this is **not** evidence that they are applied remotely:
+The two prior local hardening blockers were reviewed and resolved in the prepared local SQL; this is **not** evidence that they are applied remotely:
 
 1. `store_release_coupon_after_failed_order()` was inspected as a trigger function. Its `SECURITY DEFINER` body has the locked path `pg_catalog, public, pg_temp`, calls only `public.store_release_coupon_reservation(new.id)`, and now has the exact ACL:
 
@@ -415,10 +423,10 @@ The two blockers from the prior audit were reviewed and resolved in the prepared
 - `npm run lint` — passed.
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed; Next.js emitted only the existing edge-runtime static-generation warning.
-- `node --test tests/*.mjs` — 19 passed, 5 explicitly skipped for unavailable live staging/provider fixtures, 0 failed.
-- `node --check tests/store-security-contracts.test.mjs` and `node --check tests/store-operations-contracts.test.mjs` — passed.
+- `node --test tests/*.mjs` — **22 passed, 5 explicitly skipped** for unavailable live staging/provider fixtures, 0 failed.
+- `node --check tests/store-security-contracts.test.mjs`, `node --check tests/store-operations-contracts.test.mjs`, and `node --check tests/store-compatibility-contracts.test.mjs` — passed.
 - Static migration security scan — passed for exactly 13 Store `SECURITY DEFINER` functions, each with the pinned path and no unqualified `store_*` body reference.
-- `git diff --cached --check` — passed.
+- `git diff --check` — passed for the working-tree patch.
 - A PostgreSQL parser/`psql` was not available in the workspace; no SQL was sent to Supabase. The static checks are not a substitute for applying and verifying the files in an isolated PostgreSQL staging target.
 
 ## 7. Clean staging bootstrap plan that preserves production CMS
@@ -433,7 +441,7 @@ The two blockers from the prior audit were reviewed and resolved in the prepared
 ### Phase B — reproduce only the CMS baseline
 
 5. Prefer an owner-approved schema-only export/restore of the existing CMS baseline into the isolated target. If content parity is needed, use a sanitized/approved fixture export; do not copy production rows by default.
-6. Verify the 18 CMS tables, remote CMS columns, RLS, `is_admin()` definition/ACL, extensions, and Storage baseline before Store SQL. The local `0001`–`0004` files may be useful design references but are not a substitute for the missing remote artifacts.
+6. Verify the 18 CMS tables, remote CMS columns, RLS, `is_admin()` definition/ACL, extensions, and Storage baseline before Store SQL. The local `0001`–`0004` files may be useful design references but are not a substitute for the missing remote artifacts. Under this task’s restriction, use an owner-supplied schema/catalog export or approved metadata evidence; do not run the companion SQL from this branch against the protected project.
 7. Create a staging-only Auth admin user, then add its exact Auth ID to the staging `admins` table through an approved protected bootstrap. Confirm a non-admin Auth user cannot reach `/admin` or write CMS data.
 
 ### Phase C — apply Store SQL only after approval
@@ -510,7 +518,7 @@ These are not needed by the mock Preview fallback, schema audit, admin catalog C
 
 ## 9. Staging test plan
 
-All rows below are **NOT RUN** in this audit. A passing HTTP response alone is insufficient; record sanitized request IDs, relevant row/status invariants, and screenshots/log evidence.
+All rows below are **NOT RUN** in this audit. A passing HTTP response alone is insufficient; record sanitized request IDs, relevant row/status invariants, and screenshots/log evidence. The local contract suite is static source inspection only; it does not prove PostgreSQL, RLS, Storage, Auth, email, or provider behavior.
 
 ### Admin and CMS boundary
 
@@ -589,6 +597,8 @@ The companion file [`docs/staging-readonly-verification.sql`](./staging-readonly
 - Store/CMS/Storage policies and table/routine grants;
 - Storage bucket visibility, limits, and MIME settings;
 - installed extensions and non-PII Auth-user/admin counts.
+
+This SQL file was reviewed for read-only intent but was **not executed** against the connected project. Therefore the exact remote schema, constraints, indexes, policies, grants, functions, triggers, Storage buckets/policies, CMS row counts, and Auth-user/admin counts remain unverified in this review unless separately identified above as prior metadata evidence.
 
 Auth site URL, URI allow-list, signup, provider, SMTP, and mailer settings are Supabase platform configuration and are listed as a separate connector/Dashboard verification step in that file; they cannot be inferred from the public SQL schema.
 
