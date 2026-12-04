@@ -220,9 +220,35 @@ test('Store SECURITY DEFINER functions use a locked search path, qualified objec
     ['supabase/migrations/0016_store_operations.sql', 'store_reserve_coupon', 'text, uuid, uuid, bigint, bigint'],
     ['supabase/migrations/0016_store_operations.sql', 'store_release_coupon_after_failed_order', ''],
   ];
+  const allStoreFiles = [
+    'supabase/migrations/0011_store_catalog.sql',
+    'supabase/migrations/0012_store_sales_pages.sql',
+    'supabase/migrations/0013_store_access_storage.sql',
+    'supabase/migrations/0014_store_payments_entitlements.sql',
+    'supabase/migrations/0015_store_commerce_hardening.sql',
+    'supabase/migrations/0016_store_operations.sql',
+  ];
   const loaded = new Map();
-  for (const [file] of expected) {
-    if (!loaded.has(file)) loaded.set(file, await source(file));
+  for (const file of allStoreFiles) loaded.set(file, await source(file));
+
+  const expectedDefinersByFile = new Map();
+  for (const [file, name] of expected) {
+    if (!expectedDefinersByFile.has(file)) expectedDefinersByFile.set(file, []);
+    expectedDefinersByFile.get(file).push(name);
+  }
+  for (const file of allStoreFiles) {
+    const sql = loaded.get(file);
+    const actualDefiners = [];
+    for (const match of sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+public\.([a-z0-9_]+)\s*\(/gi)) {
+      const headerEnd = sql.indexOf('as $$', match.index);
+      assert.notEqual(headerEnd, -1, `Could not parse function ${match[1]} in ${file}`);
+      if (/security\s+definer/i.test(sql.slice(match.index, headerEnd))) actualDefiners.push(match[1]);
+    }
+    assert.deepEqual(
+      actualDefiners.sort(),
+      [...(expectedDefinersByFile.get(file) ?? [])].sort(),
+      `${file} contains an unexpected SECURITY DEFINER function`,
+    );
   }
 
   const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -254,10 +280,6 @@ test('Store SECURITY DEFINER functions use a locked search path, qualified objec
     assert.match(sql, revoke, `${name} must revoke untrusted roles`);
     assert.match(sql, grant, `${name} must grant only service_role`);
     assert.doesNotMatch(sql, new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${escapeRegex(qualifiedSignature)}\\s+to\\s+(?:public|anon|authenticated)`, 'i'));
-  }
-
-  for (const file of ['supabase/migrations/0011_store_catalog.sql', 'supabase/migrations/0012_store_sales_pages.sql', 'supabase/migrations/0014_store_payments_entitlements.sql']) {
-    assert.doesNotMatch(await source(file), /security\s+definer/i, `${file} should not add an unreviewed definer`);
   }
 
   const operations = loaded.get('supabase/migrations/0016_store_operations.sql');
