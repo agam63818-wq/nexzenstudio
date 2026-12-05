@@ -97,11 +97,15 @@ test('paid delivery remains server-gated and private storage is not directly buy
   const intent = await source('src/app/api/admin/store/assets/upload-intent/route.ts');
   const complete = await source('src/app/api/admin/store/assets/complete/route.ts');
   const access = await source('supabase/migrations/0013_store_access_storage.sql');
+  const commerce = await source('src/lib/store/commerce.ts');
 
   assert.match(download, /\.eq\('access_mode', 'buyer_only'\)/);
   assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
-  assert.match(download, /privateBucket === 'store-public'/);
+  assert.match(download, /privateBucket !== PRIVATE_BUCKET/);
   assert.match(intent, /deliveryItem\.access_mode !== 'buyer_only'/);
+  assert.match(commerce, /assertPurchasableDelivery/);
+  assert.match(commerce, /PRIVATE_BUCKET\)\.info\(item\.object_path\)/);
+  assert.match(commerce, /isManagedProductPath\(item\.object_path, product\.id, 'private'\)/);
   assert.match(intent, /configuredPrivateBucket !== PRIVATE_BUCKET/);
   assert.match(complete, /objectInfoError \|\| !objectInfo/);
   assert.match(complete, /actualSize !== intent\.sizeBytes/);
@@ -109,6 +113,17 @@ test('paid delivery remains server-gated and private storage is not directly buy
   assert.match(complete, /PRIVATE_BUCKET/);
   assert.match(access, /values \(\s*'store-private',\s*'store-private',\s*false/s);
   assert.match(access, /There is intentionally no direct buyer SELECT policy for the private/);
+});
+
+test('public preview rendering does not label preview rows as paid library delivery', async () => {
+  const commerce = await source('src/lib/store/commerce.ts');
+  const product = await source('src/app/p/[slug]/page.tsx');
+  const viewer = await source('src/components/store/delivery-item-viewer.tsx');
+
+  assert.match(commerce, /\.eq\('access_mode', 'public_preview'\)/);
+  assert.match(product, /publicPreview=\{isLiveProduct && previewItems\.length > 0\}/);
+  assert.match(viewer, /Public preview item/);
+  assert.match(viewer, /Available after verified access/);
 });
 
 test('bundle components are snapshotted at checkout and later bundle edits cannot mutate the snapshot', async () => {

@@ -1,9 +1,13 @@
-import type { Metadata } from 'next';
 import { Search } from 'lucide-react';
 import { search } from '@/lib/queries';
 import { ContentCard } from '@/components/ui/content-card';
 
-export const metadata: Metadata = { title: 'Search', description: 'Search across prompts, games, APKs, images, videos, tools and blogs.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = {
+  ...publicPageMetadata({ title: 'Search', description: 'Search across prompts, games, APKs, images, videos, tools and blogs.', path: '/search' }),
+  robots: { index: false, follow: true },
+};
 
 interface Props { searchParams: Promise<{ q?: string }>; }
 

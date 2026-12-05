@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
 import { listApks } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = { title: 'APK Store', description: 'Verified APK downloads with screenshots, versions and changelogs.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'APK Store', description: 'Verified APK downloads with screenshots, versions and changelogs.', path: '/apks' });
 export const revalidate = 60;
 
 export default async function ApksPage() {

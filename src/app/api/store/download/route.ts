@@ -5,6 +5,7 @@ import { getGuestCustomerFromSession } from '@/lib/store/guest';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
+import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
 
 export const runtime = 'nodejs';
 
@@ -66,8 +67,8 @@ export async function GET(request: Request) {
       throw new Error('Private delivery path is misconfigured.');
     }
 
-    const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? 'store-private';
-    if (privateBucket === 'store-public') throw new Error('Private storage is misconfigured.');
+    const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? PRIVATE_BUCKET;
+    if (privateBucket !== PRIVATE_BUCKET) throw new Error('Private storage is misconfigured.');
     const { data: signed, error: signedError } = await admin.storage
       .from(privateBucket)
       .createSignedUrl(item.object_path, 300);

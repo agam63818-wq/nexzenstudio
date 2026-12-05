@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireCatalogAdmin, revalidateStore, formBoolean, formInteger, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
 import { isStoreEnabled } from '@/lib/store/feature';
+import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
 
 export type StoreActionResult = { ok: boolean; message: string };
 
@@ -400,8 +401,8 @@ export async function deleteProduct(id: string): Promise<void> {
     if (currentProductError) throw currentProductError;
     if (!currentProduct || currentProduct.status === 'published' || currentProduct.status !== product.status) throw new Error('The product state changed while this action was running. Refresh and try again.');
 
-    const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? 'store-private';
-    if (privateBucket === 'store-public') throw new Error('Private storage is misconfigured.');
+    const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? PRIVATE_BUCKET;
+    if (privateBucket !== PRIVATE_BUCKET) throw new Error('Private storage is misconfigured.');
 
     const { data: deletedProduct, error } = await admin
       .from('store_products')

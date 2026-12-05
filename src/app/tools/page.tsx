@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
 import { listTools } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = { title: 'AI Tools Directory', description: 'Curated AI tools with categories, ratings and reviews.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'AI Tools Directory', description: 'Curated AI tools with categories, ratings and reviews.', path: '/tools' });
 export const revalidate = 60;
 
 export default async function ToolsPage() {
@@ -19,7 +20,7 @@ export default async function ToolsPage() {
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {items.length === 0 && <EmptyState label="tools" />}
         {items.map((t) => (
-          <ContentCard key={t.id} href={t.website ?? '#'} title={t.name} subtitle={t.pricing ?? undefined} meta={t.category ?? 'Tool'} />
+          <ContentCard key={t.id} href={t.website} title={t.name} subtitle={t.pricing ?? undefined} meta={t.category ?? 'Tool'} />
         ))}
       </div>
     </section>

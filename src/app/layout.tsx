@@ -7,10 +7,12 @@ import {
   InAppBrowserNotice,
   HydrationBeacon,
 } from '@/components/layout/in-app-browser-notice';
+import { absoluteSiteUrl } from '@/lib/public-metadata';
 import { SITE_URL } from '@/lib/utils';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  alternates: { canonical: SITE_URL, types: { 'application/rss+xml': `${SITE_URL}/rss.xml` } },
   title: {
     default: 'NexZen Studio — Build. Create. Inspire.',
     template: '%s | NexZen Studio',
@@ -18,18 +20,19 @@ export const metadata: Metadata = {
   description:
     'AI prompts, image & video prompts, APKs, games, tools, resources and blogs by @agam.nexgen.ai. Build. Create. Inspire.',
   keywords: ['AI prompts', 'ChatGPT', 'Midjourney', 'APK', 'games', 'AI tools', 'NexZen Studio'],
-  alternates: { types: { 'application/rss+xml': `${SITE_URL}/rss.xml` } },
   openGraph: {
     title: 'NexZen Studio — Build. Create. Inspire.',
     description: 'AI prompts, games, APKs, tools & resources for creators.',
     url: SITE_URL,
     siteName: 'NexZen Studio',
     type: 'website',
+    images: [{ url: absoluteSiteUrl('/opengraph-image'), width: 1200, height: 630, alt: 'NexZen Studio' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'NexZen Studio — Build. Create. Inspire.',
     description: 'AI prompts, games, APKs, tools & resources for creators.',
+    images: [absoluteSiteUrl('/opengraph-image')],
   },
 };
 

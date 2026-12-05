@@ -494,7 +494,7 @@ Keep `STORE_ENABLED=false` during schema application, postflight, and integratio
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only secret | Required for server Store queries, server actions, protected downloads, and server-only RPCs. Never expose to browser code, logs, or client bundles. |
 | `NEXT_PUBLIC_SITE_URL` | Public origin/config | Exact staging/Preview origin used for canonical links and guest-claim URLs. |
 | `STORE_ENABLED` | Server config | `false` by default and throughout staging migration/postflight; set `true` only after the separately approved release sequence passes. |
-| `STORE_PRIVATE_BUCKET` | Server config | Set to `store-private` or another verified private bucket; it must never equal `store-public`. |
+| `STORE_PRIVATE_BUCKET` | Server config | Set exactly to `store-private`; the implemented upload, checkout and download boundaries reject alternate or public buckets. |
 | `STORE_GUEST_CLAIM_PEPPER` | Server-only secret | Required for guest-token/session HMACs; source rejects missing values or values shorter than 32 characters. Use a unique staging value. |
 | `STORE_GUEST_CLAIM_TTL_SECONDS` | Server config | Guest claim token TTL; source accepts 60–3600 seconds. Set explicitly for deterministic staging tests, e.g. the checked-in default range, without copying a secret. |
 | `STORE_GUEST_SESSION_TTL_SECONDS` | Server config | Guest session TTL; source accepts 300–604800 seconds. Set explicitly for deterministic staging tests. |
@@ -643,7 +643,7 @@ Auth site URL, URI allow-list, signup, provider, SMTP, and mailer settings are S
 - [ ] Real staging sets `STORE_ALLOW_MOCK_FALLBACK=false`; Preview UI-only smoke test is the only use of `true`.
 - [ ] Auth site URL and redirect allow-list point to staging/approved Preview origins only.
 - [ ] Staging admin Auth ID is mapped to `admins`; non-admin and anonymous checks pass.
-- [ ] `STORE_PRIVATE_BUCKET` is private and distinct from `store-public`.
+- [ ] `STORE_PRIVATE_BUCKET` is exactly `store-private`, and that bucket is non-public with the approved limits/MIME policy.
 - [ ] Razorpay variables, if enabled, are Test Mode only and webhook signatures/replays/refunds pass.
 - [ ] Resend variables, if enabled, use an approved staging sender/mailbox; Auth mail settings are separately verified.
 

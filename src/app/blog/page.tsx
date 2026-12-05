@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
 import { listBlogs } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = { title: 'Blog', description: 'SEO-focused long-form posts from NexZen Studio.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'Blog', description: 'SEO-focused long-form posts from NexZen Studio.', path: '/blog' });
 export const revalidate = 60;
 
 export default async function BlogPage() {

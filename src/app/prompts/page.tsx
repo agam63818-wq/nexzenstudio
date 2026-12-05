@@ -1,12 +1,14 @@
-import type { Metadata } from 'next';
 import { listPrompts } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = {
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({
   title: 'AI Prompt Library',
   description: 'Categorized AI prompts for ChatGPT, Claude, Gemini, Midjourney, Flux and more.',
-};
+  path: '/prompts',
+});
 
 export const revalidate = 60;
 

@@ -52,7 +52,7 @@ test('full Store is disabled by default while catalog-only production access sta
     assert.match(text, /StoreDisabledState/);
   }
   for (const file of ['src/app/p/[slug]/page.tsx', 'src/app/s/[slug]/page.tsx']) {
-    assert.match(await source(file), /if \(!isPublicStoreEnabled\(\)\) return \{ title: 'Digital Store unavailable' \};/);
+    assert.match(await source(file), /if \(!isPublicStoreEnabled\(\)\) return \{ title: 'Digital Store unavailable'(, robots: \{ index: false, follow: false \})? \};/);
   }
 });
 
