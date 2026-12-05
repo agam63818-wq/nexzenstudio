@@ -6,8 +6,8 @@ import { CheckoutPreview } from '@/components/store/checkout-preview';
 import { getMockProduct, getMockSalesPage } from '@/lib/store/mock-data';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { getPublishedStoreProduct, getStoreDataDiagnostic, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
-import { StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { PurchasesComingSoonState, StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
+import { isStoreCatalogEnabled, isStoreEnabled } from '@/lib/store/feature';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +22,7 @@ function pageContainsProduct(page: Awaited<ReturnType<typeof getPublishedSalesPa
 }
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ product?: string; sales_page?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreEnabled()) return isStoreCatalogEnabled() ? <PurchasesComingSoonState /> : <StoreDisabledState />;
   const { product: slug, sales_page: salesPageSlug } = await searchParams;
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let product = null;

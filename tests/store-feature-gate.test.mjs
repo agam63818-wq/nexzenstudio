@@ -24,27 +24,62 @@ async function filesUnder(relativePath, suffix) {
   return result.sort();
 }
 
-test('Store is explicitly disabled by default and the public route surface fails closed', async () => {
+test('full Store is disabled by default while catalog-only production access stays separately gated', async () => {
   const env = await source('.env.example');
   const feature = await source('src/lib/store/feature.ts');
+  const vercel = await source('vercel.json');
   assert.match(env, /^STORE_ENABLED=false$/m);
+  assert.match(env, /^STORE_CATALOG_ENABLED=false$/m);
   assert.match(feature, /process\.env\.STORE_ENABLED === 'true'/);
+  assert.match(feature, /process\.env\.STORE_CATALOG_ENABLED === 'true' && process\.env\.VERCEL_ENV === 'production'/);
+  assert.match(vercel, /STORE_CATALOG_ENABLED/);
 
-  const publicPages = [
+  const catalogPages = [
     'src/app/store/page.tsx',
     'src/app/p/[slug]/page.tsx',
     'src/app/s/[slug]/page.tsx',
-    'src/app/checkout/page.tsx',
-    'src/app/my-purchases/page.tsx',
   ];
-  for (const file of publicPages) {
+  for (const file of catalogPages) {
+    const text = await source(file);
+    assert.match(text, /isPublicStoreEnabled/);
+    assert.match(text, /dynamic = 'force-dynamic'/, `${file} must evaluate the catalog gate at request time`);
+    assert.match(text, /if \(!isPublicStoreEnabled\(\)\) return <StoreDisabledState \/>/, `${file} must stop before data access when catalog access is disabled`);
+  }
+  for (const file of ['src/app/checkout/page.tsx', 'src/app/my-purchases/page.tsx']) {
     const text = await source(file);
     assert.match(text, /isStoreEnabled/);
-    assert.match(text, /dynamic = 'force-dynamic'/, `${file} must evaluate STORE_ENABLED at request time`);
-    assert.match(text, /if \(!isStoreEnabled\(\)\) return <StoreDisabledState \/>/, `${file} must stop before Store data access`);
+    assert.match(text, /dynamic = 'force-dynamic'/, `${file} must evaluate the full Store gate at request time`);
+    assert.match(text, /StoreDisabledState/);
   }
   for (const file of ['src/app/p/[slug]/page.tsx', 'src/app/s/[slug]/page.tsx']) {
-    assert.match(await source(file), /if \(!isStoreEnabled\(\)\) return \{ title: 'Digital Store unavailable' \};/);
+    assert.match(await source(file), /if \(!isPublicStoreEnabled\(\)\) return \{ title: 'Digital Store unavailable' \};/);
+  }
+});
+
+test('catalog-only production access leaves every purchase, payment and delivery API behind the full Store gate', async () => {
+  const feature = await source('src/lib/store/feature.ts');
+  const checkout = await source('src/app/checkout/page.tsx');
+  const product = await source('src/app/p/[slug]/page.tsx');
+  const sales = await source('src/app/s/[slug]/page.tsx');
+  const states = await source('src/components/store/store-status-state.tsx');
+
+  assert.match(feature, /isStoreCatalogEnabled/);
+  assert.match(checkout, /isStoreCatalogEnabled\(\) \? <PurchasesComingSoonState \/> : <StoreDisabledState \/>/);
+  assert.match(product, /const purchasesEnabled = isStoreEnabled\(\)/);
+  assert.match(product, /PurchasesComingSoonState/);
+  assert.match(sales, /purchaseEnabled/);
+  assert.match(sales, /Purchases coming soon/);
+  assert.match(states, /Purchases coming soon/);
+
+  const routes = [
+    ...(await filesUnder('src/app/api/store', 'route.ts')),
+    'src/app/api/admin/store/assets/route.ts',
+    'src/app/api/webhooks/razorpay/route.ts',
+  ];
+  for (const file of [...new Set(routes)]) {
+    const text = await source(file);
+    assert.match(text, /isStoreEnabled/);
+    assert.match(text, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\);/, `${file} must remain blocked in catalog-only mode`);
   }
 });
 

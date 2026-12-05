@@ -9,7 +9,7 @@ import { selectSalesPageProducts } from '@/lib/store/rules';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  if (!isStoreEnabled()) return { title: 'Digital Store unavailable' };
+  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable' };
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let livePage;
   try {
@@ -41,7 +41,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function SalesPage({ params }: Params) {
   const { slug } = await params;
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isPublicStoreEnabled()) return <StoreDisabledState />;
+  const purchaseEnabled = isStoreEnabled();
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let livePage;
   try {
@@ -78,12 +79,12 @@ export default async function SalesPage({ params }: Params) {
         </div>
 
         <div className="space-y-16 sm:space-y-20">
-          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={products} salesPageSlug={page.slug} />)}
+          {page.blocks.map((block) => <SalesPageSection key={block.id} block={block} products={products} salesPageSlug={page.slug} purchaseEnabled={purchaseEnabled} />)}
         </div>
 
         <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-600">
           <span>NexZen Studio · Digital products for creators</span>
-          <span>{usingPreview ? 'Preview catalog fallback' : 'Published sales page · Verified checkout'}</span>
+          <span>{usingPreview ? 'Preview catalog fallback' : purchaseEnabled ? 'Published sales page · Verified checkout' : 'Published catalog · Purchases coming soon'}</span>
         </div>
       </div>
     </section>

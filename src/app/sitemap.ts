@@ -5,13 +5,13 @@ import { listPrompts, listGames, listApks, listBlogs } from '@/lib/queries';
 import { MOCK_PRODUCTS, MOCK_SALES_PAGES } from '@/lib/store/mock-data';
 import { getPublishedStoreProducts, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { getPublishedSalesPageSlugs } from '@/lib/store/sales';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isPublicStoreEnabled } from '@/lib/store/feature';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const storeEnabled = isStoreEnabled();
+  const storeEnabled = isPublicStoreEnabled();
   const staticEntries: MetadataRoute.Sitemap = NAV_LINKS
     .filter((link) => storeEnabled || link.href !== '/store')
     .map((link) => ({

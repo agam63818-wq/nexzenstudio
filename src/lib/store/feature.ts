@@ -3,10 +3,25 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 
 export const STORE_DISABLED_MESSAGE = 'The Digital Store is not enabled in this environment.';
+export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog is not enabled in this environment.';
 
-/** Store is deliberately fail-closed unless the deployment opts in explicitly. */
+/** Full Store access includes checkout, payments, entitlements, downloads and admin operations. */
 export function isStoreEnabled() {
   return process.env.STORE_ENABLED === 'true';
+}
+
+/**
+ * Catalog-only production access is a separate, non-payment gate. It is
+ * intentionally valid only on Vercel Production, so a copied setting cannot
+ * accidentally expose a real catalog from a Preview deployment.
+ */
+export function isStoreCatalogEnabled() {
+  return process.env.STORE_CATALOG_ENABLED === 'true' && process.env.VERCEL_ENV === 'production';
+}
+
+/** Public catalog routes may be enabled without enabling any purchase path. */
+export function isPublicStoreEnabled() {
+  return isStoreEnabled() || isStoreCatalogEnabled();
 }
 
 export function assertStoreEnabled() {

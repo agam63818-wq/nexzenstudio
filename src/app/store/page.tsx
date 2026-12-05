@@ -6,7 +6,7 @@ import { getPublishedStoreProducts, getPublicAssetUrl, getStoreDataDiagnostic, i
 import { StoreCatalogBrowser } from '@/components/store/store-catalog-browser';
 import { StoreHeader } from '@/components/store/store-header';
 import { StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
 
 export const metadata: Metadata = {
   title: 'Digital Store',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function StorePage() {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isPublicStoreEnabled()) return <StoreDisabledState />;
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let liveProducts;
   try {
@@ -36,7 +36,7 @@ export default async function StorePage() {
     <section className="relative overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[42rem] bg-[radial-gradient(ellipse_70%_55%_at_65%_0%,rgba(79,142,247,0.13),transparent_70%),radial-gradient(ellipse_55%_45%_at_10%_15%,rgba(155,109,255,0.12),transparent_70%)]" />
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
-        <StoreHeader />
+        <StoreHeader purchasesEnabled={isStoreEnabled()} />
 
         <StoreCatalogBrowser products={products} usingPreviewCatalog={usingPreviewCatalog} />
 
