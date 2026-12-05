@@ -2,13 +2,11 @@ import { NextResponse } from 'next/server';
 import { getRazorpayConfig, markFailedPayment, revokeEntitlementsForRefund, settleCapturedPayment } from '@/lib/store/commerce';
 import { hmacSha256Hex, safeEqualHex, sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
-  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   const rawBody = await request.text();
   const signature = request.headers.get('x-razorpay-signature') ?? '';
   const eventId = request.headers.get('x-razorpay-event-id') ?? `body:${sha256Hex(rawBody)}`;

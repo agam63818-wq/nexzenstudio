@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 import { requestGuestClaim } from '@/lib/store/guest';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
-  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   try {
     const body = (await request.json()) as { email?: string };
     const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();

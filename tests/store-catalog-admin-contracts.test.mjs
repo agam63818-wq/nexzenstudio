@@ -78,7 +78,7 @@ test('catalog-admin asset uploads use the existing managed Storage boundary with
   assert.doesNotMatch(uploader, /response\.json\(\)/);
   assert.match(uploader, /allowPrivateDelivery/);
   assert.match(uploader, /buyer-only delivery files/);
-  assert.match(productPage, /allowPrivateDelivery=\{isStoreCatalogAdminEnabled\(\) && !isTestCheckoutConfigured\(\)\}/);
+  assert.match(productPage, /allowPrivateDelivery=\{isStoreCatalogAdminEnabled\(\)\}/);
 });
 
 test('only published database products and sales pages feed production public routes', async () => {

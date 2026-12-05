@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createCheckoutOrder } from '@/lib/store/commerce';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
-  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   try {
     const body = (await request.json()) as {
       items?: Array<{ slug?: string; quantity?: number }>;

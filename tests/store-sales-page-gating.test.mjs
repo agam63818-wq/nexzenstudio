@@ -26,7 +26,9 @@ test('sales-page checkout context is carried from page links and revalidated on 
   assert.match(checkoutPage, /sales_page\?: string/);
   assert.match(checkoutPage, /getPublishedSalesPage\(salesPageSlug\)/);
   assert.match(checkoutPage, /This sales page is no longer published/);
-  assert.match(checkoutClient, /salesPageSlug/);
+  assert.match(checkoutPage, /!salesPageSlug/);
+  assert.match(checkoutClient, /api\/store\/test-payment/);
+  assert.doesNotMatch(checkoutClient, /salesPageSlug/);
   assert.match(route, /salesPageSlug\?: string/);
   assert.match(route, /salesPageSlug: body\.salesPageSlug/);
   assert.match(commerce, /if \(salesPageSlug\) \{/);

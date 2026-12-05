@@ -2,7 +2,6 @@ import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatINR } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
@@ -13,7 +12,7 @@ import {
   RAZORPAY_TEST_PRODUCT_PRICE_PAISE,
   RAZORPAY_TEST_PRODUCT_SLUG,
 } from '@/lib/store/razorpay';
-import { isIsolatedRazorpayTestEnvironment, isTestBuyerEmailAllowed } from '@/lib/store/test-environment';
+import { isTestBuyerEmailAllowed } from '@/lib/store/test-environment';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 
 export { calculateCouponDiscount } from '@/lib/store/rules';
@@ -21,23 +20,6 @@ export { getRazorpayConfig } from '@/lib/store/razorpay';
 
 const DEFAULT_CURRENCY = 'INR';
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
-
-/**
- * Database boundary for commerce operations. Production callers omit this
- * context and retain the existing admin client; Test callers must provide the
- * isolated Test client and mapped Test customer identity.
- */
-export type StoreCommerceContext = {
-  admin: SupabaseClient;
-  testCustomerId?: string;
-  skipAnalytics?: boolean;
-};
-
-type StoreAdminClient = SupabaseClient;
-
-function adminFor(context?: StoreCommerceContext): StoreAdminClient {
-  return context?.admin ?? createAdminClient();
-}
 
 export function isStorePreviewFallbackAllowed() {
   // Vercel Preview builds use NODE_ENV=production too. Keep the mock catalog
@@ -179,7 +161,7 @@ function checkoutRequestHash(requested: Map<string, number>, couponCode: string 
 }
 
 async function assertSalesPageCheckoutContext(
-  admin: StoreAdminClient,
+  admin: ReturnType<typeof createAdminClient>,
   salesPageSlug: string,
   productIds: string[],
 ) {
@@ -300,7 +282,7 @@ export async function getPublishedProductComponents(productId: string) {
  * accidentally placed outside the product-managed store-private prefix.
  */
 async function assertPurchasableDelivery(
-  admin: StoreAdminClient,
+  admin: ReturnType<typeof createAdminClient>,
   products: Array<Pick<StoreProductRecord, 'id' | 'slug'>>,
 ) {
   const productIds = products.map((product) => product.id);
@@ -389,8 +371,8 @@ export function storeProductToMockProduct(product: StoreProductRecord, previewTi
   };
 }
 
-export async function ensureCustomer(email: string, userId?: string, adminClient?: StoreAdminClient) {
-  const admin = adminClient ?? createAdminClient();
+export async function ensureCustomer(email: string, userId?: string) {
+  const admin = createAdminClient();
   const normalized = normalizeEmail(email);
   const { data: existing, error: existingError } = await admin
     .from('store_customers')
@@ -433,12 +415,9 @@ export async function ensureCustomer(email: string, userId?: string, adminClient
   return data;
 }
 
-export async function createCheckoutOrder(input: CheckoutInput, context?: StoreCommerceContext) {
-  if (!isIsolatedRazorpayTestEnvironment()) {
-    throw new Error('Test Mode data isolation is not configured.');
-  }
-  if (!context?.testCustomerId) {
-    throw new Error('An explicit isolated Test commerce context is required.');
+export async function createCheckoutOrder(input: CheckoutInput) {
+  if (process.env.RAZORPAY_MODE?.trim().toLowerCase() !== 'live') {
+    throw new Error('Legacy Production commerce checkout is disabled in this Razorpay Test-only release.');
   }
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 20) {
     throw new Error('Choose at least one product.');
@@ -465,7 +444,7 @@ export async function createCheckoutOrder(input: CheckoutInput, context?: StoreC
     requested.set(slug, nextQuantity);
   }
 
-  const admin = adminFor(context);
+  const admin = createAdminClient();
   const identity = user?.id ?? email;
   const salesPageSlug = normalizeSalesPageSlug(input.salesPageSlug);
   const couponCode = normalizeCouponCode(input.couponCode);
@@ -543,9 +522,7 @@ export async function createCheckoutOrder(input: CheckoutInput, context?: StoreC
     ...(componentProducts ?? []).map((product) => ({ id: product.id, slug: product.slug })),
   ]);
 
-  const customer = context?.testCustomerId
-    ? { id: context.testCustomerId, email_normalized: email }
-    : await ensureCustomer(email, user?.id, admin);
+  const customer = await ensureCustomer(email, user?.id);
   let coupon: StoreCouponRecord | null = null;
   let discountPaise = 0;
 
@@ -770,8 +747,8 @@ export async function grantEntitlement(input: {
   eventSource?: 'order' | 'manual' | 'migration' | 'refund' | 'system' | 'account_link';
   eventReason?: string;
   metadata?: Record<string, unknown>;
-}, context?: StoreCommerceContext) {
-  const admin = adminFor(context);
+}) {
+  const admin = createAdminClient();
   const { data, error } = await admin.rpc('store_grant_entitlement', {
     p_order_item_id: input.orderItemId,
     p_payment_id: input.paymentId,
@@ -793,8 +770,10 @@ export async function grantEntitlement(input: {
   return result as { entitlement_id: string; access_id: string; active: boolean; created: boolean };
 }
 
-async function targetProductsForOrderItem(item: { id: string; product_id: string; product_kind_snapshot: string }, admin: StoreAdminClient) {
+async function targetProductsForOrderItem(item: { id: string; product_id: string; product_kind_snapshot: string }) {
   if (item.product_kind_snapshot !== 'bundle') return [{ id: item.product_id, sourceType: 'purchase' as const }];
+
+  const admin = createAdminClient();
   const { data: components, error } = await admin
     .from('store_order_item_components')
     .select('component_product_id,quantity,sort_order')
@@ -812,8 +791,8 @@ export async function markFailedPayment(input: {
   rawBodySha256?: string;
   amountPaise: number;
   currency: string;
-}, context?: StoreCommerceContext) {
-  const admin = adminFor(context);
+}) {
+  const admin = createAdminClient();
   const { data, error } = await admin.rpc('store_record_failed_payment', {
     p_provider_order_id: input.providerOrderId,
     p_provider_payment_id: input.providerPaymentId,
@@ -828,23 +807,6 @@ export async function markFailedPayment(input: {
   return { duplicate: Boolean(result.duplicate), orderId: result.orderId };
 }
 
-export async function markCancelledCheckout(input: {
-  providerOrderId: string;
-  providerEventId: string;
-  rawBodySha256: string;
-}, context?: StoreCommerceContext) {
-  const admin = adminFor(context);
-  const { data, error } = await admin.rpc('store_record_cancelled_attempt', {
-    p_provider_order_id: input.providerOrderId,
-    p_provider_event_id: input.providerEventId,
-    p_body_sha256: input.rawBodySha256,
-  });
-  if (error) throw error;
-  const result = (data ?? {}) as { duplicate?: boolean; cancelled?: boolean; orderId?: string };
-  if (!result.orderId) throw new Error('Cancelled checkout bookkeeping did not return an order.');
-  return { duplicate: Boolean(result.duplicate), cancelled: Boolean(result.cancelled), orderId: result.orderId };
-}
-
 export async function settleCapturedPayment(input: {
   localOrderId?: string;
   providerOrderId: string;
@@ -854,8 +816,8 @@ export async function settleCapturedPayment(input: {
   amountPaise: number;
   currency: string;
   signatureVerified: boolean;
-}, context?: StoreCommerceContext) {
-  const admin = adminFor(context);
+}) {
+  const admin = createAdminClient();
   const { data: order, error: orderError } = await admin
     .from('store_orders')
     .select('id,customer_id,total_paise,currency,status,provider_order_id')
@@ -876,7 +838,7 @@ export async function settleCapturedPayment(input: {
 
   const entitlementItems: Array<{ order_item_id: string; product_id: string; source_type: 'purchase' | 'bundle'; grant_key: string }> = [];
   for (const item of items ?? []) {
-    const targets = await targetProductsForOrderItem(item, admin);
+    const targets = await targetProductsForOrderItem(item);
     for (const target of targets) {
       entitlementItems.push({
         order_item_id: item.id,
@@ -900,12 +862,11 @@ export async function settleCapturedPayment(input: {
   if (error) throw error;
   const result = (data ?? {}) as { duplicate?: boolean; orderId?: string };
   const settledOrderId = result.orderId ?? order.id;
-  if (!result.duplicate && !context?.skipAnalytics) {
+  if (!result.duplicate) {
     void recordStoreAnalyticsEvent({
       eventType: 'purchase_success',
       visitorHash: sha256Hex(`purchase:${input.providerPaymentId}`),
       orderId: settledOrderId,
-      admin,
     }).catch((analyticsError) => console.warn('Purchase analytics event was not recorded:', analyticsError));
   }
   return { duplicate: Boolean(result.duplicate), orderId: settledOrderId };
@@ -916,9 +877,9 @@ export async function revokeEntitlementsForRefund(input: {
   refundReference: string;
   refundAmountPaise: number;
   status: 'created' | 'processed' | 'failed';
-}, context?: StoreCommerceContext) {
+}) {
   if (!Number.isInteger(input.refundAmountPaise) || input.refundAmountPaise <= 0) throw new Error('Refund amount is invalid.');
-  const admin = adminFor(context);
+  const admin = createAdminClient();
   const { data, error } = await admin.rpc('store_record_refund_event', {
     p_provider_payment_id: input.providerPaymentId,
     p_provider_refund_id: input.refundReference,

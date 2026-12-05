@@ -5,14 +5,12 @@ import { getGuestCustomerFromSession } from '@/lib/store/guest';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
-  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   const itemId = new URL(request.url).searchParams.get('item');
   if (!itemId) return NextResponse.json({ error: 'Missing delivery item.' }, { status: 400 });
 

@@ -14,22 +14,23 @@ export type AssetUploadIntent = {
   nonce: string;
 };
 
-function intentSecret(secret = process.env.SUPABASE_SERVICE_ROLE_KEY) {
+function intentSecret() {
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!secret) throw new Error('Supabase server configuration is incomplete.');
   return secret;
 }
 
-function sign(encodedPayload: string, secret?: string) {
-  return createHmac('sha256', intentSecret(secret)).update(encodedPayload).digest('base64url');
+function sign(encodedPayload: string) {
+  return createHmac('sha256', intentSecret()).update(encodedPayload).digest('base64url');
 }
 
-export function createAssetUploadIntent(payload: Omit<AssetUploadIntent, 'version' | 'nonce'> & { nonce: string }, secret?: string) {
+export function createAssetUploadIntent(payload: Omit<AssetUploadIntent, 'version' | 'nonce'> & { nonce: string }) {
   const fullPayload: AssetUploadIntent = { version: 1, ...payload };
   const encodedPayload = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
-  return `${encodedPayload}.${sign(encodedPayload, secret)}`;
+  return `${encodedPayload}.${sign(encodedPayload)}`;
 }
 
-export function verifyAssetUploadIntent(value: unknown, secret?: string): AssetUploadIntent | null {
+export function verifyAssetUploadIntent(value: unknown): AssetUploadIntent | null {
   if (typeof value !== 'string') return null;
   const separator = value.lastIndexOf('.');
   if (separator <= 0 || separator === value.length - 1) return null;
@@ -38,7 +39,7 @@ export function verifyAssetUploadIntent(value: unknown, secret?: string): AssetU
   const suppliedSignature = value.slice(separator + 1);
   let expectedSignature: string;
   try {
-    expectedSignature = sign(encodedPayload, secret);
+    expectedSignature = sign(encodedPayload);
   } catch {
     return null;
   }

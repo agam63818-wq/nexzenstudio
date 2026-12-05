@@ -4,7 +4,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { hashOpaqueToken } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent, type StoreAnalyticsEventType } from '@/lib/store/analytics';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +17,6 @@ function visitorHash(request: Request) {
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
-  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   try {
     const body = (await request.json()) as { eventType?: string; productSlug?: string; pageSlug?: string };
     const eventType = body.eventType as StoreAnalyticsEventType;

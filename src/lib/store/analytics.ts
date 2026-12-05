@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type StoreAnalyticsEventType = 'product_view' | 'sales_page_view' | 'checkout_start' | 'purchase_success' | 'delivery_download';
 
@@ -11,10 +10,9 @@ export async function recordStoreAnalyticsEvent(input: {
   productId?: string | null;
   pageId?: string | null;
   orderId?: string | null;
-  admin?: SupabaseClient;
 }) {
   if (!/^[a-f0-9]{64}$/.test(input.visitorHash)) return;
-  const admin = input.admin ?? createAdminClient();
+  const admin = createAdminClient();
   const { error } = await admin.from('store_analytics_events').insert({
     event_type: input.eventType,
     visitor_hash: input.visitorHash,

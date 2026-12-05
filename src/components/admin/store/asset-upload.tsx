@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImagePlus, UploadCloud } from 'lucide-react';
+import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 
 type DeliveryChoice = { id: string; title: string };
 type UploadResponse = {
@@ -10,7 +11,6 @@ type UploadResponse = {
   error?: string;
   path?: string;
   token?: string;
-  signed_url?: string;
   upload_intent?: string;
 };
 
@@ -48,17 +48,17 @@ export function StoreAssetUpload({ productId, deliveryItems, allowPrivateDeliver
       }),
     });
     const intent = await readUploadResponse(intentResponse);
-    if (!intent.path || !intent.token || !intent.signed_url || !intent.upload_intent) throw new Error('The server did not return a complete private upload intent.');
+    if (!intent.path || !intent.token || !intent.upload_intent) throw new Error('The server did not return a complete private upload intent.');
 
-    // This is the same uploadToSignedUrl boundary without constructing a
-    // browser Supabase client: the signed URL is issued by the selected
-    // server-side project, so a Test token can never be sent to Production.
-    const storageResponse = await fetch(intent.signed_url, {
-      method: 'PUT',
-      headers: { 'Content-Type': fileToUpload.type, 'x-upsert': 'false' },
-      body: fileToUpload,
-    });
-    if (!storageResponse.ok) throw new Error(`Private storage upload failed (HTTP ${storageResponse.status}).`);
+    const supabase = createSupabaseClient();
+    const { error: storageError } = await supabase.storage
+      .from('store-private')
+      .uploadToSignedUrl(intent.path, intent.token, fileToUpload, {
+        contentType: fileToUpload.type,
+        cacheControl: '0',
+        upsert: false,
+      });
+    if (storageError) throw new Error(storageError.message);
 
     const completionResponse = await fetch('/api/admin/store/assets/complete', {
       method: 'POST',
