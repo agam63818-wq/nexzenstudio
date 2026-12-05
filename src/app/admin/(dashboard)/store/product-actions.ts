@@ -2,8 +2,9 @@
 
 import { redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { requireStoreAdmin, revalidateStore, formBoolean, formInteger, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
+import { requireCatalogAdmin, revalidateStore, formBoolean, formInteger, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
+import { isStoreEnabled } from '@/lib/store/feature';
 
 export type StoreActionResult = { ok: boolean; message: string };
 
@@ -106,9 +107,9 @@ function assertHttpUrl(value: unknown, label: string) {
   }
 }
 
-function assertDeliveryItemsPublishable(productId: string, deliveryItems: DeliveryItemInput[]) {
+function assertDeliveryItemsPublishable(productId: string, deliveryItems: DeliveryItemInput[], options: { requireBuyerDelivery: boolean }) {
   const buyerItems = deliveryItems.filter((item) => item.access_mode === 'buyer_only');
-  if (!buyerItems.length) throw new Error('Add at least one buyer-only delivery item before publishing.');
+  if (options.requireBuyerDelivery && !buyerItems.length) throw new Error('Add at least one buyer-only delivery item before publishing.');
   for (const item of buyerItems) {
     if (item.item_type === 'file') {
       const sizeBytes = Number(item.size_bytes);
@@ -146,7 +147,10 @@ async function assertProductCanRemainPublished(
     if (error) throw error;
     deliveryItems = (data ?? []) as DeliveryItemInput[];
   }
-  assertDeliveryItemsPublishable(productId, deliveryItems);
+  // Catalog-only publishing validates the public offer without turning on
+  // private delivery, downloads, orders or entitlements. Full commerce mode
+  // keeps the stricter buyer-delivery validation for future use.
+  assertDeliveryItemsPublishable(productId, deliveryItems, { requireBuyerDelivery: isStoreEnabled() });
 
   if (input.productKind === 'bundle') {
     let components = input.components;
@@ -186,7 +190,7 @@ async function removeStoragePrefix(admin: SupabaseClient, bucket: string, prefix
 
 export async function saveProduct(formData: FormData): Promise<void> {
   try {
-    const { user, adminClient: admin } = await requireStoreAdmin();
+    const { user, adminClient: admin } = await requireCatalogAdmin();
     const id = formString(formData, 'id') || null;
     const title = formString(formData, 'title');
     const slug = slugifyStore(formString(formData, 'slug') || title);
@@ -326,7 +330,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
 
 export async function setProductStatus(id: string, status: 'draft' | 'published' | 'archived'): Promise<void> {
   try {
-    const { adminClient: admin } = await requireStoreAdmin();
+    const { adminClient: admin } = await requireCatalogAdmin();
     const product = await productIdFromValue(admin, id);
     if (!product) throw new Error('Product not found.');
 
@@ -362,7 +366,7 @@ export async function setProductStatus(id: string, status: 'draft' | 'published'
 
 export async function deleteProduct(id: string): Promise<void> {
   try {
-    const { adminClient: admin } = await requireStoreAdmin();
+    const { adminClient: admin } = await requireCatalogAdmin();
     const product = await productIdFromValue(admin, id);
     if (!product) throw new Error('Product not found.');
     if (product.status === 'published') throw new Error('Archive the published product before deleting it.');

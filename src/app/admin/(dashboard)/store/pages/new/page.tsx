@@ -5,9 +5,10 @@ import { LandingPageBuilderPreview } from '@/components/admin/store/landing-page
 import { MOCK_PRODUCTS, MOCK_SALES_PAGES, type MockSalesPageBlock } from '@/lib/store/mock-data';
 import { getPublishedStoreProducts, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
 export const metadata: Metadata = { title: 'New Store Landing Page', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,8 @@ function blocksForTemplate(template: string): MockSalesPageBlock[] {
 }
 
 export default async function NewStorePageBuilder({ searchParams }: { searchParams: Promise<{ template?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
+  await requireCatalogAdmin();
   const { template: requestedTemplate } = await searchParams;
   const template = requestedTemplate && TEMPLATE_NAMES[requestedTemplate] ? requestedTemplate : 'course';
   const allowPreviewFallback = isStorePreviewFallbackAllowed();

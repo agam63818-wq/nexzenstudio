@@ -4,18 +4,18 @@ import { LayoutTemplate, Plus, Sparkles } from 'lucide-react';
 import { MOCK_SALES_PAGES } from '@/lib/store/mock-data';
 import { LiveSalesPageList, type LiveSalesPageRow } from '@/components/admin/store/live-sales-page-list';
 import { StoreActionNotice } from '@/components/admin/store/store-action-notice';
-import { requireStoreAdmin } from '@/lib/store/admin';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
 export const metadata: Metadata = { title: 'Store Landing Pages', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 async function getLivePages(): Promise<LiveSalesPageRow[] | null> {
   try {
-    const { adminClient } = await requireStoreAdmin();
+    const { adminClient } = await requireCatalogAdmin();
     const { data: pages, error } = await adminClient.from('store_sales_pages').select('id,slug,title,description,status').order('created_at', { ascending: false });
     if (error) throw error;
     const ids = (pages ?? []).map((page) => page.id);
@@ -29,7 +29,7 @@ async function getLivePages(): Promise<LiveSalesPageRow[] | null> {
 }
 
 export default async function StorePagesPage({ searchParams }: { searchParams: Promise<{ error?: string; status?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   const [{ error, status }, livePages] = await Promise.all([searchParams, getLivePages()]);
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   return (

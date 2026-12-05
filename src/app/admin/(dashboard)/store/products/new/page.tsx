@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import { AlertTriangle, ArrowLeft, Package, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { StoreProductForm, type AdminProductFormValue } from '@/components/admin/store/product-form';
-import { requireStoreAdmin } from '@/lib/store/admin';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: 'New Store Product', robots: { index: false, follow: false } };
@@ -38,11 +38,11 @@ const NEW_PRODUCT: AdminProductFormValue = {
 };
 
 export default async function NewStoreProductPage() {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   let componentOptions: Array<{ slug: string; title: string; status: string }> = [];
   let storeReady = false;
   try {
-    const { adminClient } = await requireStoreAdmin();
+    const { adminClient } = await requireCatalogAdmin();
     const { error: probeError } = await adminClient.from('store_products').select('id').limit(1);
     if (probeError) throw probeError;
     storeReady = true;

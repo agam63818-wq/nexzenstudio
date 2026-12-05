@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 
 export const STORE_DISABLED_MESSAGE = 'The Digital Store is not enabled in this environment.';
 export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog is not enabled in this environment.';
+export const STORE_CATALOG_ADMIN_DISABLED_MESSAGE = 'Digital Store catalog administration is not enabled in this environment.';
 
 /** Full Store access includes checkout, payments, entitlements, downloads and admin operations. */
 export function isStoreEnabled() {
@@ -24,8 +25,26 @@ export function isPublicStoreEnabled() {
   return isStoreEnabled() || isStoreCatalogEnabled();
 }
 
+/** Catalog administration still requires an authenticated user in `admins`. */
+export function isStoreCatalogAdminEnabled() {
+  return isStoreEnabled() || isStoreCatalogEnabled();
+}
+
 export function assertStoreEnabled() {
   if (!isStoreEnabled()) throw new Error(STORE_DISABLED_MESSAGE);
+}
+
+export function storeCatalogAdminDisabledResponse() {
+  return NextResponse.json(
+    { error: STORE_CATALOG_ADMIN_DISABLED_MESSAGE },
+    {
+      status: 503,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Retry-After': '3600',
+      },
+    },
+  );
 }
 
 export function storeDisabledResponse() {

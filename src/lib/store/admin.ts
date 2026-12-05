@@ -3,10 +3,9 @@ import 'server-only';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isStoreEnabled, STORE_DISABLED_MESSAGE } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, isStoreEnabled, STORE_CATALOG_ADMIN_DISABLED_MESSAGE, STORE_DISABLED_MESSAGE } from '@/lib/store/feature';
 
-export async function requireStoreAdmin() {
-  if (!isStoreEnabled()) throw new Error(STORE_DISABLED_MESSAGE);
+async function authenticateStoreAdmin() {
   const authClient = await createClient();
   const { data, error } = await authClient.auth.getUser();
   if (error) throw error;
@@ -21,6 +20,18 @@ export async function requireStoreAdmin() {
   if (!admin) throw new Error('Admin authorization is required.');
 
   return { user: data.user, adminClient: createAdminClient() };
+}
+
+/** Full commerce administration. This remains disabled with checkout and payments. */
+export async function requireStoreAdmin() {
+  if (!isStoreEnabled()) throw new Error(STORE_DISABLED_MESSAGE);
+  return authenticateStoreAdmin();
+}
+
+/** Catalog/page administration without enabling orders, payments or entitlements. */
+export async function requireCatalogAdmin() {
+  if (!isStoreCatalogAdminEnabled()) throw new Error(STORE_CATALOG_ADMIN_DISABLED_MESSAGE);
+  return authenticateStoreAdmin();
 }
 
 export function revalidateStore() {

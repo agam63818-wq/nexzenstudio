@@ -2,13 +2,21 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Menu, X, Search, Sparkles, Zap } from 'lucide-react';
 import { NAV_LINKS } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
 export function Navbar() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
+  const isActive = (href: string) => {
+    if (href === '/') return pathname === '/';
+    if (href === '/store') return pathname === '/store' || pathname.startsWith('/p/') || pathname.startsWith('/s/');
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -45,7 +53,12 @@ export function Navbar() {
             <li key={link.href}>
               <Link
                 href={link.href}
-                className="animated-underline relative rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition-colors duration-200 hover:text-white"
+                aria-current={isActive(link.href) ? 'page' : undefined}
+                className={cn(
+                  'animated-underline relative rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 hover:text-white',
+                  isActive(link.href) ? 'bg-white/[0.08] text-white' : 'text-slate-300',
+                  link.href === '/store' && 'font-semibold text-neon-cyan'
+                )}
               >
                 {link.label}
               </Link>
@@ -104,7 +117,12 @@ export function Navbar() {
                 <Link
                   href={link.href}
                   onClick={() => setOpen(false)}
-                  className="tap-target flex items-center rounded-xl px-4 text-slate-200 transition-all duration-200 hover:bg-white/[0.07] hover:text-white"
+                  aria-current={isActive(link.href) ? 'page' : undefined}
+                  className={cn(
+                    'tap-target flex items-center rounded-xl px-4 transition-all duration-200 hover:bg-white/[0.07] hover:text-white',
+                    isActive(link.href) ? 'bg-white/[0.08] text-white' : 'text-slate-200',
+                    link.href === '/store' && 'font-semibold text-neon-cyan'
+                  )}
                 >
                   {link.label}
                 </Link>

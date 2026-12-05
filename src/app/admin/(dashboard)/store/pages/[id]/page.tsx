@@ -8,16 +8,18 @@ import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 import { getPublishedStoreProducts, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { getAdminSalesPage } from '@/lib/store/sales';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
 interface Params { params: Promise<{ id: string }> }
 
 export const metadata: Metadata = { title: 'Edit Store Landing Page', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 export default async function EditStorePageBuilder({ params, searchParams }: Params & { searchParams: Promise<{ saved?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
+  await requireCatalogAdmin();
   const { id } = await params;
   const { saved } = await searchParams;
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
