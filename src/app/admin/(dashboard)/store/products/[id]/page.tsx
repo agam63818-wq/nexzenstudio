@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Package, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { getMockProduct } from '@/lib/store/mock-data';
-import { requireStoreAdmin } from '@/lib/store/admin';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 import { StoreProductForm, type AdminProductFormValue } from '@/components/admin/store/product-form';
@@ -12,7 +12,7 @@ import { StoreActionNotice } from '@/components/admin/store/store-action-notice'
 import { StoreAssetUpload } from '@/components/admin/store/asset-upload';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, isStoreEnabled } from '@/lib/store/feature';
 interface Params { params: Promise<{ id: string }> }
 
 export const metadata: Metadata = { title: 'Edit Store Product', robots: { index: false, follow: false } };
@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 async function getLiveProduct(id: string): Promise<AdminProductFormValue | null> {
   try {
-    const { adminClient } = await requireStoreAdmin();
+    const { adminClient } = await requireCatalogAdmin();
     const { data: product, error } = await adminClient.from('store_products').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (!product) return null;
@@ -71,7 +71,7 @@ async function getLiveProduct(id: string): Promise<AdminProductFormValue | null>
 }
 
 export default async function EditStoreProductPage({ params, searchParams }: Params & { searchParams: Promise<{ saved?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   const { id } = await params;
   const { saved } = await searchParams;
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
@@ -82,7 +82,7 @@ export default async function EditStoreProductPage({ params, searchParams }: Par
   let componentOptions: Array<{ slug: string; title: string; status: string }> = [];
   if (liveProduct) {
     try {
-      const { adminClient } = await requireStoreAdmin();
+      const { adminClient } = await requireCatalogAdmin();
       const { data } = await adminClient.from('store_products').select('slug,title,status').eq('status', 'published').order('title');
       componentOptions = data ?? [];
     } catch {
@@ -96,7 +96,7 @@ export default async function EditStoreProductPage({ params, searchParams }: Par
       <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><div><p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple"><Package size={14} /> Product manager</p><h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Edit product</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Save a real catalog record, configure delivery items and keep publish/archive actions separate.</p></div><span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${liveProduct ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-200' : 'border-white/10 bg-white/[0.04] text-slate-500'}`}><Sparkles size={12} /> {liveProduct ? 'Live record' : 'Preview fallback'}</span></div>
       <StoreActionNotice status={saved === '1' ? 'saved' : undefined} />
       {liveProduct ? <StoreProductForm product={liveProduct} componentOptions={componentOptions} /> : mock ? <ProductEditorPreview product={mock} /> : null}
-      {liveProduct?.id && <StoreAssetUpload productId={liveProduct.id} deliveryItems={liveProduct.delivery_items.flatMap((item) => typeof item.id === 'string' && typeof item.title === 'string' && item.item_type === 'file' && item.access_mode === 'buyer_only' ? [{ id: item.id, title: item.title }] : [])} />}
+      {liveProduct?.id && <StoreAssetUpload allowPrivateDelivery={isStoreEnabled()} productId={liveProduct.id} deliveryItems={liveProduct.delivery_items.flatMap((item) => typeof item.id === 'string' && typeof item.title === 'string' && item.item_type === 'file' && item.access_mode === 'buyer_only' ? [{ id: item.id, title: item.title }] : [])} />}
     </section>
   );
 }

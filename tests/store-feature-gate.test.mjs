@@ -73,7 +73,6 @@ test('catalog-only production access leaves every purchase, payment and delivery
 
   const routes = [
     ...(await filesUnder('src/app/api/store', 'route.ts')),
-    'src/app/api/admin/store/assets/route.ts',
     'src/app/api/webhooks/razorpay/route.ts',
   ];
   for (const file of [...new Set(routes)]) {
@@ -81,12 +80,17 @@ test('catalog-only production access leaves every purchase, payment and delivery
     assert.match(text, /isStoreEnabled/);
     assert.match(text, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\);/, `${file} must remain blocked in catalog-only mode`);
   }
+
+  const assets = await source('src/app/api/admin/store/assets/route.ts');
+  assert.match(assets, /isStoreCatalogAdminEnabled/);
+  assert.match(assets, /requireCatalogAdmin/);
+  assert.match(assets, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
+  assert.match(assets, /requireStoreAdmin/);
 });
 
-test('every Store API, asset endpoint and webhook has a first-line disabled response', async () => {
+test('every Store API and webhook has a first-line full Store disabled response', async () => {
   const routes = [
     ...(await filesUnder('src/app/api/store', 'route.ts')),
-    'src/app/api/admin/store/assets/route.ts',
     'src/app/api/webhooks/razorpay/route.ts',
   ];
   for (const file of [...new Set(routes)]) {
@@ -94,17 +98,48 @@ test('every Store API, asset endpoint and webhook has a first-line disabled resp
     assert.match(text, /isStoreEnabled/);
     assert.match(text, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\);/, `${file} must gate before request processing`);
   }
+
+  const assets = await source('src/app/api/admin/store/assets/route.ts');
+  assert.match(assets, /if \(!isStoreCatalogAdminEnabled\(\)\) return storeCatalogAdminDisabledResponse\(\);/);
+  assert.match(assets, /if \(kind === 'paid_delivery' && !isStoreEnabled\(\)\) return storeDisabledResponse\(\);/);
 });
 
-test('all Store admin pages and actions fail closed through the shared authorization boundary', async () => {
-  const pages = await filesUnder('src/app/admin/(dashboard)/store', 'page.tsx');
-  for (const file of pages) {
+test('catalog administration is available independently while commerce administration stays full-Store gated', async () => {
+  const catalogPages = [
+    'src/app/admin/(dashboard)/store/page.tsx',
+    'src/app/admin/(dashboard)/store/products/page.tsx',
+    'src/app/admin/(dashboard)/store/products/[id]/page.tsx',
+    'src/app/admin/(dashboard)/store/products/new/page.tsx',
+    'src/app/admin/(dashboard)/store/pages/page.tsx',
+    'src/app/admin/(dashboard)/store/pages/[id]/page.tsx',
+    'src/app/admin/(dashboard)/store/pages/new/page.tsx',
+    'src/app/admin/(dashboard)/store/templates/page.tsx',
+  ];
+  for (const file of catalogPages) {
+    const text = await source(file);
+    assert.match(text, /isStoreCatalogAdminEnabled/);
+    assert.match(text, /dynamic = 'force-dynamic'/, `${file} must evaluate catalog access at request time`);
+    assert.match(text, /if \(!isStoreCatalogAdminEnabled\(\)\) return <StoreDisabledState \/>/, `${file} must fail closed when catalog administration is disabled`);
+  }
+
+  const commercePages = [
+    'src/app/admin/(dashboard)/store/analytics/page.tsx',
+    'src/app/admin/(dashboard)/store/coupons/page.tsx',
+    'src/app/admin/(dashboard)/store/design/page.tsx',
+    'src/app/admin/(dashboard)/store/orders/page.tsx',
+    'src/app/admin/(dashboard)/store/orders/[id]/page.tsx',
+    'src/app/admin/(dashboard)/store/settings/page.tsx',
+  ];
+  for (const file of commercePages) {
     const text = await source(file);
     assert.match(text, /isStoreEnabled/);
-    assert.match(text, /dynamic = 'force-dynamic'/, `${file} must evaluate STORE_ENABLED at request time`);
-    assert.match(text, /if \(!isStoreEnabled\(\)\) return <StoreDisabledState \/>/, `${file} must not show a mock admin workspace while disabled`);
+    assert.match(text, /if \(!isStoreEnabled\(\)\) return <StoreDisabledState \/>/, `${file} must stay unavailable in catalog-only mode`);
   }
-  assert.match(await source('src/app/admin/(dashboard)/store/layout.tsx'), /StoreDisabledState/);
+
+  const layout = await source('src/app/admin/(dashboard)/store/layout.tsx');
+  assert.match(layout, /isStoreCatalogAdminEnabled/);
+  assert.match(layout, /if \(!isStoreCatalogAdminEnabled\(\)\) return <StoreDisabledState \/>/);
+
   for (const file of [
     'src/app/admin/(dashboard)/store/page.tsx',
     'src/app/admin/(dashboard)/store/products/page.tsx',
@@ -115,11 +150,25 @@ test('all Store admin pages and actions fail closed through the shared authoriza
   ]) {
     assert.match(await source(file), /isStorePreviewFallbackAllowed/, `${file} must scope any mock admin fallback to Preview`);
   }
+
   const admin = await source('src/lib/store/admin.ts');
   assert.match(admin, /if \(!isStoreEnabled\(\)\) throw new Error\(STORE_DISABLED_MESSAGE\)/);
-  for (const file of await filesUnder('src/app/admin/(dashboard)/store', '-actions.ts')) {
-    assert.match(await source(file), /requireStoreAdmin\(\)/, `${file} must use the Store admin boundary`);
-  }
+  assert.match(admin, /export async function requireCatalogAdmin/);
+  assert.match(admin, /isStoreCatalogAdminEnabled/);
+
+  const catalogActions = [
+    'src/app/admin/(dashboard)/store/product-actions.ts',
+    'src/app/admin/(dashboard)/store/sales-page-actions.ts',
+  ];
+  for (const file of catalogActions) assert.match(await source(file), /requireCatalogAdmin\(\)/, `${file} must use catalog authorization`);
+
+  const commerceActions = [
+    'src/app/admin/(dashboard)/store/access-actions.ts',
+    'src/app/admin/(dashboard)/store/coupon-actions.ts',
+    'src/app/admin/(dashboard)/store/refund-actions.ts',
+    'src/app/admin/(dashboard)/store/settings-actions.ts',
+  ];
+  for (const file of commerceActions) assert.match(await source(file), /requireStoreAdmin\(\)/, `${file} must remain behind full Store authorization`);
 });
 
 test('Razorpay mode and key prefix are validated together and default non-live', async () => {

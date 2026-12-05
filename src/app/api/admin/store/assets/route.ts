@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { requireStoreAdmin, revalidateStore } from '@/lib/store/admin';
+import { requireCatalogAdmin, requireStoreAdmin, revalidateStore } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
-import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, isStoreEnabled, storeCatalogAdminDisabledResponse, storeDisabledResponse } from '@/lib/store/feature';
 
 export const runtime = 'nodejs';
 
@@ -23,10 +23,10 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
-  if (!isStoreEnabled()) return storeDisabledResponse();
+  if (!isStoreCatalogAdminEnabled()) return storeCatalogAdminDisabledResponse();
   let cleanupUploadedObject: (() => Promise<unknown>) | null = null;
   try {
-    const { adminClient: admin } = await requireStoreAdmin();
+    const catalogSession = await requireCatalogAdmin();
     const formData = await request.formData();
     const file = formData.get('file');
     const productId = String(formData.get('product_id') ?? '');
@@ -34,7 +34,9 @@ export async function POST(request: Request) {
     const deliveryItemId = String(formData.get('delivery_item_id') ?? '');
     if (!(file instanceof File) || !file.size || !productId) return NextResponse.json({ error: 'A product and non-empty file are required.' }, { status: 400 });
     if (!['cover', 'social', 'paid_delivery'].includes(kind)) return NextResponse.json({ error: 'Invalid asset kind.' }, { status: 400 });
+    if (kind === 'paid_delivery' && !isStoreEnabled()) return storeDisabledResponse();
 
+    const admin = kind === 'paid_delivery' ? (await requireStoreAdmin()).adminClient : catalogSession.adminClient;
     const isPublic = kind !== 'paid_delivery';
     const maxBytes = isPublic ? 10 * 1024 * 1024 : 500 * 1024 * 1024;
     const allowed = isPublic ? PUBLIC_MIME : PRIVATE_MIME;

@@ -4,18 +4,18 @@ import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
 import { ProductManagerPreview } from '@/components/admin/store/product-manager-preview';
 import { StoreActionNotice } from '@/components/admin/store/store-action-notice';
 import { LiveProductManager, type LiveProductRow } from '@/components/admin/store/live-product-manager';
-import { requireStoreAdmin } from '@/lib/store/admin';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
 export const metadata: Metadata = { title: 'Store Products', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 async function getLiveProducts(): Promise<LiveProductRow[] | null> {
   try {
-    const { adminClient } = await requireStoreAdmin();
+    const { adminClient } = await requireCatalogAdmin();
     const { data, error } = await adminClient.from('store_products').select('id,slug,title,category,product_kind,price_paise,delivery_label,status').order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? []) as LiveProductRow[];
@@ -26,7 +26,7 @@ async function getLiveProducts(): Promise<LiveProductRow[] | null> {
 }
 
 export default async function StoreProductsPage({ searchParams }: { searchParams: Promise<{ error?: string; status?: string }> }) {
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   const [{ error, status }, liveProducts] = await Promise.all([searchParams, getLiveProducts()]);
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   return (

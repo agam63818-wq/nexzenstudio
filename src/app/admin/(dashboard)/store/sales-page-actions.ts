@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireStoreAdmin, revalidateStore, errorMessage, formString, slugifyStore, assertStoreSlug } from '@/lib/store/admin';
+import { requireCatalogAdmin, revalidateStore, errorMessage, formString, slugifyStore, assertStoreSlug } from '@/lib/store/admin';
 
 type BlockInput = {
   id?: string;
@@ -63,7 +63,7 @@ function normalizeBlock(input: unknown, index: number): BlockInput & { type: Blo
   return { ...value, type: type as BlockInput['type'], content, productSlugs };
 }
 
-async function assertSalesPageCanPublish(admin: Awaited<ReturnType<typeof requireStoreAdmin>>['adminClient'], pageId: string) {
+async function assertSalesPageCanPublish(admin: Awaited<ReturnType<typeof requireCatalogAdmin>>['adminClient'], pageId: string) {
   const { data: blocks, error: blockError } = await admin
     .from('store_sales_page_blocks')
     .select('id,block_type')
@@ -102,7 +102,7 @@ async function assertSalesPageCanPublish(admin: Awaited<ReturnType<typeof requir
 
 export async function saveSalesPage(formData: FormData): Promise<void> {
   try {
-    const { user, adminClient: admin } = await requireStoreAdmin();
+    const { user, adminClient: admin } = await requireCatalogAdmin();
     const id = formString(formData, 'id') || null;
     const title = formString(formData, 'title');
     const slug = slugifyStore(formString(formData, 'slug') || title);
@@ -168,7 +168,7 @@ export async function saveSalesPage(formData: FormData): Promise<void> {
 
 export async function setSalesPageStatus(id: string, status: 'draft' | 'published' | 'archived'): Promise<void> {
   try {
-    const { adminClient: admin } = await requireStoreAdmin();
+    const { adminClient: admin } = await requireCatalogAdmin();
     const { data: page, error: pageError } = await admin.from('store_sales_pages').select('id,status').eq('id', id).maybeSingle();
     if (pageError) throw pageError;
     if (!page) throw new Error('Sales page not found.');
@@ -192,7 +192,7 @@ export async function setSalesPageStatus(id: string, status: 'draft' | 'publishe
 
 export async function deleteSalesPage(id: string): Promise<void> {
   try {
-    const { adminClient: admin } = await requireStoreAdmin();
+    const { adminClient: admin } = await requireCatalogAdmin();
     const { data: page, error: pageError } = await admin.from('store_sales_pages').select('status').eq('id', id).maybeSingle();
     if (pageError) throw pageError;
     if (!page) throw new Error('Sales page not found.');

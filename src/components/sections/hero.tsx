@@ -46,8 +46,9 @@ async function getPublishedCounts() {
 
 export async function Hero() {
   const counts = await getPublishedCounts();
-  const exploreSection = counts.find((section) => section.count > 0);
-  const exploreHref = exploreSection?.href ?? '/prompts';
+  // Explore Now is the primary Digital Store CTA. Keep it deterministic so
+  // the homepage never routes visitors to an unrelated content section.
+  const exploreHref = '/store';
   const workSection = counts
     .filter((section) => section.href !== exploreHref)
     .sort((a, b) => b.count - a.count)[0];
