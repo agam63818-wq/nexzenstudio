@@ -506,8 +506,8 @@ For admin login, product/bundle management, coupon administration, Authenticated
 
 | Name | Exposure | Use |
 |---|---|---|
-| `RAZORPAY_MODE` | Server config | Explicit `test` or `live` mode; staging must use `test`. The default is non-live test mode, and the mode must match the key prefix. |
-| `RAZORPAY_KEY_ID` | Server config; used to expose the checkout key ID only where intentionally needed | `RAZORPAY_MODE=test` requires a `rzp_test_` key; `RAZORPAY_MODE=live` requires a `rzp_live_` key. Never use a live key in staging. |
+| `RAZORPAY_MODE` | Server config | Test Mode only in this release: set `test`; any other value is rejected before provider or commerce work. |
+| `RAZORPAY_KEY_ID` | Server config; used to expose the checkout key ID only where intentionally needed | `RAZORPAY_MODE=test` requires an `rzp_test_` key. Live keys are rejected in this release. |
 | `RAZORPAY_KEY_SECRET` | Server-only secret | Server API authentication and checkout signature verification; it must be the secret paired with the configured key ID. |
 | `RAZORPAY_WEBHOOK_SECRET` | Server-only secret | HMAC verification for Razorpay webhooks. |
 

@@ -230,7 +230,7 @@ The local contracts are internally consistent. Live signature, ACL, return-type 
 ### Checkout, idempotency and rate limiting
 
 - Product slugs, published status, price, currency, bundle components, and totals are read/recomputed server-side; browser prices are not trusted.
-- Razorpay configuration defaults to non-live test mode and requires `RAZORPAY_MODE=test` with an `rzp_test_` key or `RAZORPAY_MODE=live` with an `rzp_live_` key. Provider order amount is sent in paise and INR.
+- Razorpay configuration is hard-pinned to Test Mode in this release and requires `RAZORPAY_MODE=test` with an `rzp_test_` key. Live mode and live keys are rejected before provider or commerce work. Provider order amount is sent in paise and INR.
 - Same identity + same idempotency key + same cart returns the existing local/provider order. The same key with a different cart is rejected. An in-progress concurrent claim is not allowed to create a second order.
 - The rate limit is applied before product/provider work. Its shared table is also used by guest claim requests.
 - If the provider API fails, the local order is moved from pending to failed. If the process dies at a boundary, a pending/failed order or orphan provider order may still require operator reconciliation.

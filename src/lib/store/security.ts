@@ -35,6 +35,9 @@ export function hmacSha256Hex(secret: string, value: string) {
 }
 
 export function safeEqualHex(left: string, right: string) {
+  if (!/^[0-9a-f]+$/i.test(left) || !/^[0-9a-f]+$/i.test(right) || left.length !== right.length || left.length % 2 !== 0) {
+    return false;
+  }
   const a = Buffer.from(left, 'hex');
   const b = Buffer.from(right, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);

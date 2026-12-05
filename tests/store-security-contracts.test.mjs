@@ -15,12 +15,27 @@ test('captured payment settlement is provider-backed, amount-bound, and atomic w
   const webhookRoute = await source('src/app/api/webhooks/razorpay/route.ts');
   const commerce = await source('src/lib/store/commerce.ts');
   const razorpay = await source('src/lib/store/razorpay.ts');
+  const security = await source('src/lib/store/security.ts');
+  const client = await source('src/components/store/checkout-client.tsx');
   const migration = await source('supabase/migrations/0015_store_commerce_hardening.sql');
 
+  assert.match(verifyRoute, /createAdminClient\(\)/);
+  assert.match(verifyRoute, /\.from\('store_orders'\)/);
+  assert.match(verifyRoute, /\.eq\('id', localOrderId\)/);
+  assert.match(verifyRoute, /localOrder\.provider_order_id !== submittedProviderOrderId/);
+  assert.match(verifyRoute, /hmacSha256Hex\(secret, `\$\{originalProviderOrderId\}\|\$\{paymentId\}`\)/);
   assert.match(verifyRoute, /fetchRazorpayPayment\(paymentId\)/);
+  assert.match(verifyRoute, /payment\.order_id !== originalProviderOrderId/);
   assert.match(verifyRoute, /payment\.status !== 'captured'/);
-  assert.match(razorpay, /RAZORPAY_MODE/);
-  assert.match(razorpay, /mode === 'test' \? 'rzp_test_' : 'rzp_live_'/);
+  assert.match(verifyRoute, /Number\(payment\.amount\) !== Number\(localOrder\.total_paise\)/);
+  assert.match(verifyRoute, /payment\.currency !== localOrder\.currency/);
+  assert.match(security, /left\.length !== right\.length/);
+  assert.match(security, /left\.length % 2 !== 0/);
+  assert.match(client, /key: order\.keyId/);
+  assert.doesNotMatch(client, /keySecret|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET/);
+  assert.match(razorpay, /export type RazorpayMode = 'test'/);
+  assert.match(razorpay, /const expectedPrefix = 'rzp_test_'/);
+  assert.doesNotMatch(razorpay, /rzp_live_/);
   assert.match(commerce, /getRazorpayConfig/);
   assert.match(webhookRoute, /getRazorpayConfig\(\)/);
   assert.match(commerce, /Number\(order\.total_paise\) !== input\.amountPaise/);
@@ -292,7 +307,7 @@ test('Store SECURITY DEFINER functions use a locked search path, qualified objec
   assert.match(operations, /for each row execute function public\.store_release_coupon_after_failed_order\(\)/);
 });
 test('real provider, database, refund and Storage integration remains explicitly staging-only', { skip: 'Requires reconciled staging schema, Razorpay test credentials, Resend and private Storage.' }, () => {});
-test('captured and failed payment attempts for one Razorpay order', { skip: 'Requires a live Razorpay test order and database fixtures.' }, () => {});
+test('captured and failed payment attempts for one Razorpay order', { skip: 'Requires an authorized Razorpay Test Mode order and database fixtures.' }, () => {});
 test('refund.created to refund.processed lifecycle and retry recovery', { skip: 'Requires Razorpay refund webhooks and database fixtures.' }, () => {});
 test('bundle grant, duplicate grant, full refund and entitlement recomputation', { skip: 'Requires seeded bundle products, payment rows and database fixtures.' }, () => {});
 test('guest claim delivery, expiry, single-use session and account linking', { skip: 'Requires Supabase Auth, Resend and database fixtures.' }, () => {});
