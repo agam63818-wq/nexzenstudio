@@ -33,7 +33,9 @@ test('public information pages cover company, support, legal and digital deliver
   assert.match(pages.terms, /Razorpay/);
   assert.match(pages.privacy, /Supabase/);
   assert.match(pages.privacy, /No automatic deletion promise/);
-  assert.match(pages.refund, /require owner approval/);
+  assert.match(pages.refund, /7 calendar days/);
+  assert.match(pages.refund, /PROPOSED_REFUND_POLICY_REVIEW_TITLE|pending merchant\/account-holder and legal review/i);
+  assert.match(await source('src/lib/public-policy-copy.ts'), /officialnexzenstudio@gmail\.com/);
   assert.match(pages.delivery, /300-second lifetime/);
 });
 
@@ -45,7 +47,8 @@ test('footer exposes working company, legal and explore navigation without place
     assert.match(`${footer}\n${nav}`, new RegExp(`['"]${href.replace('/', '\\/')}['"]`), `${href} should be linked`);
   }
   assert.doesNotMatch(nav, /href:\s*['"]#/);
-  assert.match(footer, /Verified support contact pending owner confirmation/);
+  assert.match(footer, /supportEmail/);
+  assert.match(await source('src/lib/public-policy-copy.ts'), /officialnexzenstudio@gmail\.com/);
 });
 
 test('public metadata, sitemap and robots protect private surfaces and expose policy routes', async () => {
@@ -65,7 +68,24 @@ test('public metadata, sitemap and robots protect private surfaces and expose po
   assert.match(robots, /'\/checkout'/);
   assert.match(robots, /'\/my-purchases'/);
   assert.match(settings, /support_email/);
-  assert.match(settings, /supportEmail: null/);
+  assert.match(settings, /supportEmail: OFFICIAL_SUPPORT_EMAIL/);
+  assert.match(settings, /validEmail\(data\?\.support_email\) \?\? DEFAULT_SETTINGS\.supportEmail/);
+});
+
+test('support and refund settings use the supplied address through the authenticated Store settings path', async () => {
+  const publicSettings = await source('src/lib/public-settings.ts');
+  const settingsPage = await source('src/app/admin/(dashboard)/store/settings/page.tsx');
+  const settingsAction = await source('src/app/admin/(dashboard)/store/settings-actions.ts');
+  const settingsForm = await source('src/components/admin/store/store-settings-form.tsx');
+
+  assert.match(publicSettings, /OFFICIAL_SUPPORT_EMAIL/);
+  assert.match(settingsPage, /OFFICIAL_SUPPORT_EMAIL/);
+  assert.match(settingsAction, /OFFICIAL_SUPPORT_EMAIL/);
+  assert.match(settingsForm, /OFFICIAL_SUPPORT_EMAIL/);
+  assert.match(settingsAction, /requireStoreAdmin/);
+  assert.match(settingsAction, /PROPOSED_REFUND_POLICY_TEXT/);
+  assert.match(settingsPage, /PRIVATE_BUCKET/);
+  assert.match(settingsForm, /pending merchant\/account-holder and legal review/i);
 });
 
 test('store policy pages keep commerce claims behind the existing gate', async () => {
@@ -82,6 +102,8 @@ test('store policy pages keep commerce claims behind the existing gate', async (
   assert.match(checkout, /if \(!isStoreEnabled\(\)\)/);
   assert.match(download, /if \(!isStoreEnabled\(\)\)/);
   assert.match(docs, /Razorpay Live Mode/);
-  assert.match(docs, /support_email.*null|support email.*null/i);
+  assert.match(docs, /officialnexzenstudio@gmail\.com/);
+  assert.match(docs, /7 calendar days/);
+  assert.match(docs, /store-private/);
   assert.match(await source('.env.example'), /^STORE_EMAIL_FROM=$/m);
 });

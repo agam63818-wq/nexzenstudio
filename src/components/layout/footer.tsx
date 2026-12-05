@@ -3,6 +3,7 @@ import { ArrowUpRight, Zap } from 'lucide-react';
 import { InstagramIcon } from '@/components/ui/brand-icons';
 import { COMPANY_LINKS, EXPLORE_LINKS, LEGAL_LINKS, SOCIALS } from '@/lib/nav';
 import { getPublicSiteSettings } from '@/lib/public-settings';
+import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 const ICONS = { instagram: InstagramIcon };
 
@@ -48,7 +49,7 @@ export async function Footer() {
               </div>
               <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.025] p-4 text-xs leading-relaxed text-slate-500">
                 <p className="font-semibold uppercase tracking-[0.16em] text-slate-400">Support</p>
-                {supportEmail ? <a className="mt-2 inline-block text-neon-cyan underline underline-offset-4" href={`mailto:${supportEmail}`}>{supportEmail}</a> : <p className="mt-2">Verified support contact pending owner confirmation.</p>}
+                <a className="mt-2 inline-block text-neon-cyan underline underline-offset-4" href={`mailto:${supportEmail ?? OFFICIAL_SUPPORT_EMAIL}`}>{supportEmail ?? OFFICIAL_SUPPORT_EMAIL}</a>
               </div>
             </div>
 

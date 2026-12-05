@@ -143,7 +143,7 @@ export default async function ProductPage({ params }: Params) {
           </section>
 
           <section id="delivery" className="scroll-mt-28">
-            <DeliveryItemViewer product={displayProduct} />
+            <DeliveryItemViewer product={displayProduct} gated={!isLiveProduct || previewItems.length === 0} publicPreview={isLiveProduct && previewItems.length > 0} />
           </section>
         </div>
 

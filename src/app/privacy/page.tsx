@@ -1,5 +1,6 @@
 import { PublicPageShell, BulletList, InfoSection, OwnerReviewNotice, SecurityNote } from '@/components/public/public-page';
 import { publicPageMetadata } from '@/lib/public-metadata';
+import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export const metadata = publicPageMetadata({
   title: 'Privacy Policy',
@@ -60,7 +61,7 @@ export default function PrivacyPage() {
           </InfoSection>
         </div>
         <InfoSection eyebrow="7 · Privacy requests" title="A verified request channel is still needed.">
-          <p>For an account, purchase, delivery or privacy request, use the verified contact channel shown on the <a className="text-neon-cyan underline underline-offset-4" href="/contact">Contact page</a>. The current Store settings have no support email, so the owner must provide one before a public privacy-request process can be considered complete.</p>
+          <p>For an account, purchase, delivery or privacy request, use <a className="text-neon-cyan underline underline-offset-4" href={`mailto:${OFFICIAL_SUPPORT_EMAIL}`}>{OFFICIAL_SUPPORT_EMAIL}</a> or the contact guidance on the <a className="text-neon-cyan underline underline-offset-4" href="/contact">Contact page</a>. The merchant identity, jurisdiction and final privacy-request process still require owner and legal review.</p>
           <p>Requests should include enough information to locate the relevant record without sending passwords, payment credentials or claim tokens.</p>
         </InfoSection>
       </div>

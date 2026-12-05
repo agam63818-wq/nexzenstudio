@@ -28,7 +28,7 @@ export default async function ContactPage() {
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <InfoCard title="Order or billing" tone="violet"><CreditCard size={16} className="mb-3 text-neon-purple" aria-hidden="true" />Ask about a payment attempt, duplicate debit, order status or receipt.</InfoCard>
             <InfoCard title="Download access" tone="cyan"><Download size={16} className="mb-3 text-neon-cyan" aria-hidden="true" />Share the product name and explain whether your verified library or download link is unavailable.</InfoCard>
-            <InfoCard title="Refund request" tone="gold"><ClipboardCheck size={16} className="mb-3 text-neon-gold" aria-hidden="true" />Include the order ID, purchase email and the reason for the request. Eligibility terms still require owner approval.</InfoCard>
+            <InfoCard title="Refund request" tone="gold"><ClipboardCheck size={16} className="mb-3 text-neon-gold" aria-hidden="true" />Include the order ID, purchase email and the reason for the request. The proposed 7-day conditional terms remain pending merchant/account-holder and legal review.</InfoCard>
             <InfoCard title="General question" tone="violet"><HelpCircle size={16} className="mb-3 text-neon-purple" aria-hidden="true" />Describe the page or product and what you expected to happen.</InfoCard>
           </div>
         </InfoSection>

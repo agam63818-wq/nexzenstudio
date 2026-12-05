@@ -1,7 +1,10 @@
 import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
+import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 import { SITE_URL } from '@/lib/utils';
+
+export { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export type PublicSiteSettings = {
   storeName: string;
@@ -11,7 +14,7 @@ export type PublicSiteSettings = {
 
 const DEFAULT_SETTINGS: PublicSiteSettings = {
   storeName: 'NexZen Studio',
-  supportEmail: null,
+  supportEmail: OFFICIAL_SUPPORT_EMAIL,
   canonicalUrl: SITE_URL,
 };
 
@@ -32,9 +35,10 @@ function validUrl(value: unknown) {
 }
 
 /**
- * Only settings explicitly stored in the public Store settings record are
- * surfaced here. Example environment values are never treated as verified
- * customer-contact details.
+ * Valid values stored in the public Store settings record are preferred. The
+ * supplied support default is used when the record is missing or blank;
+ * example environment values are never treated as verified customer-contact
+ * details.
  */
 export async function getPublicSiteSettings(): Promise<PublicSiteSettings> {
   try {
@@ -47,7 +51,7 @@ export async function getPublicSiteSettings(): Promise<PublicSiteSettings> {
     if (error) throw error;
     return {
       storeName: typeof data?.store_name === 'string' && data.store_name.trim() ? data.store_name.trim() : DEFAULT_SETTINGS.storeName,
-      supportEmail: validEmail(data?.support_email),
+      supportEmail: validEmail(data?.support_email) ?? DEFAULT_SETTINGS.supportEmail,
       canonicalUrl: validUrl(data?.canonical_url) ?? DEFAULT_SETTINGS.canonicalUrl,
     };
   } catch {

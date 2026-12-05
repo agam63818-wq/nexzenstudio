@@ -5,8 +5,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { formatINR } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
-import { calculateCouponDiscount } from '@/lib/store/rules';
+import { calculateCouponDiscount, isManagedProductPath } from '@/lib/store/rules';
 import { getRazorpayConfig } from '@/lib/store/razorpay';
+import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 
 export { calculateCouponDiscount } from '@/lib/store/rules';
 export { getRazorpayConfig } from '@/lib/store/razorpay';
@@ -268,6 +269,72 @@ export async function getPublishedProductComponents(productId: string) {
   });
 }
 
+/**
+ * A published catalog row is not enough to make a paid product purchasable.
+ * Recheck every buyer-only delivery at checkout so an old published row cannot
+ * sell a product whose private object was never linked, was deleted, or was
+ * accidentally placed outside the product-managed store-private prefix.
+ */
+async function assertPurchasableDelivery(
+  admin: ReturnType<typeof createAdminClient>,
+  products: Array<Pick<StoreProductRecord, 'id' | 'slug'>>,
+) {
+  const productIds = products.map((product) => product.id);
+  const { data: deliveryItems, error } = await admin
+    .from('store_product_delivery_items')
+    .select('product_id,item_type,access_mode,object_path,external_url,text_content,mime_type,size_bytes')
+    .in('product_id', productIds)
+    .order('sort_order');
+  if (error) throw error;
+
+  const byProduct = new Map<string, typeof deliveryItems>();
+  for (const item of deliveryItems ?? []) {
+    const current = byProduct.get(item.product_id) ?? [];
+    current.push(item);
+    byProduct.set(item.product_id, current);
+  }
+
+  for (const product of products) {
+    const buyerItems = (byProduct.get(product.id) ?? []).filter((item) => item.access_mode === 'buyer_only');
+    if (!buyerItems.length) throw new Error(`Product ${product.slug} has no buyer-only delivery configured.`);
+
+    for (const item of buyerItems) {
+      if (item.item_type === 'file') {
+        const mimeType = String(item.mime_type ?? '').trim().toLowerCase();
+        const sizeBytes = Number(item.size_bytes);
+        if (
+          !item.object_path
+          || !isManagedProductPath(item.object_path, product.id, 'private')
+          || !PRIVATE_MIME.has(mimeType)
+          || !Number.isInteger(sizeBytes)
+          || sizeBytes < 1
+          || sizeBytes > MAX_PRIVATE_DELIVERY_BYTES
+        ) {
+          throw new Error(`Product ${product.slug} has an invalid private delivery record.`);
+        }
+
+        const { data: objectInfo, error: objectError } = await admin.storage.from(PRIVATE_BUCKET).info(item.object_path);
+        const actualSize = Number(objectInfo?.size);
+        const actualMime = String(objectInfo?.contentType ?? '').trim().toLowerCase();
+        if (objectError || !objectInfo || actualSize !== sizeBytes || actualMime !== mimeType) {
+          throw new Error(`Product ${product.slug} has no verified private delivery object.`);
+        }
+      } else if (item.item_type === 'text') {
+        if (!item.text_content?.trim()) throw new Error(`Product ${product.slug} has an empty buyer-only delivery item.`);
+      } else if (item.item_type === 'link' || item.item_type === 'embed') {
+        try {
+          const url = new URL(String(item.external_url ?? ''));
+          if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+        } catch {
+          throw new Error(`Product ${product.slug} has an invalid buyer-only delivery URL.`);
+        }
+      } else {
+        throw new Error(`Product ${product.slug} has an invalid buyer-only delivery type.`);
+      }
+    }
+  }
+}
+
 export function getPublicAssetUrl(path: string | null) {
   if (!path) return null;
   const admin = createAdminClient();
@@ -407,7 +474,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
 
   const componentIds = [...new Set((componentRows ?? []).map((component) => component.component_product_id))];
   const { data: componentProducts, error: componentProductsError } = componentIds.length
-    ? await admin.from('store_products').select('id,title,status').in('id', componentIds)
+    ? await admin.from('store_products').select('id,slug,title,status').in('id', componentIds)
     : { data: [], error: null };
   if (componentProductsError) throw componentProductsError;
   const componentById = new Map((componentProducts ?? []).map((component) => [component.id, component]));
@@ -424,6 +491,11 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       sort_order: Number(component.sort_order),
     })));
   }
+
+  await assertPurchasableDelivery(admin, [
+    ...products.map((product) => ({ id: product.id, slug: product.slug })),
+    ...(componentProducts ?? []).map((product) => ({ id: product.id, slug: product.slug })),
+  ]);
 
   const customer = await ensureCustomer(email, user?.id);
   let coupon: StoreCouponRecord | null = null;
