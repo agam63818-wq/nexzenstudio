@@ -43,7 +43,7 @@ test('catalog publishing does not require private delivery while full commerce r
   assert.match(form, /Restore as draft/);
 });
 
-test('public image uploads use the existing managed Storage boundary without enabling paid delivery', async () => {
+test('catalog-admin asset uploads use the existing managed Storage boundary without enabling checkout', async () => {
   const route = await source('src/app/api/admin/store/assets/route.ts');
   const uploader = await source('src/components/admin/store/asset-upload.tsx');
   const productPage = await source('src/app/admin/(dashboard)/store/products/[id]/page.tsx');
@@ -53,12 +53,14 @@ test('public image uploads use the existing managed Storage boundary without ena
   assert.match(route, /admin\.storage\.from\(bucket\)\.upload/);
   assert.match(route, /const bucket = isPublic \? 'store-public' : privateBucket/);
   assert.match(route, /isManagedProductPath/);
-  assert.match(route, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
-  assert.match(route, /requireStoreAdmin/);
+  assert.doesNotMatch(route, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
+  assert.doesNotMatch(route, /requireStoreAdmin/);
+  assert.match(route, /const admin = catalogSession\.adminClient/);
+  assert.match(route, /Private uploads must target the existing store-private bucket/);
   assert.match(uploader, /Public cover image/);
   assert.match(uploader, /allowPrivateDelivery/);
-  assert.match(uploader, /Private delivery uploads remain disabled/);
-  assert.match(productPage, /allowPrivateDelivery=\{isStoreEnabled\(\)\}/);
+  assert.match(uploader, /buyer-only delivery files/);
+  assert.match(productPage, /allowPrivateDelivery=\{isStoreCatalogAdminEnabled\(\)\}/);
 });
 
 test('only published database products and sales pages feed production public routes', async () => {
