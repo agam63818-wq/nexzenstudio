@@ -62,6 +62,18 @@ With a real authorized admin session and a real approved Test Mode product:
 
 Do not run production SQL, alter the migration ledger, repair migration `0009`, create fake production products, or upload fixture content to Production as part of this verification.
 
+## Read-only production inspection
+
+On 2026-12-03, the authorized Supabase connector was used for metadata-only inspection of the `nexzenstudio` project. No SQL, schema, data, secrets, or migration history was changed.
+
+- Supabase Auth, database, REST, and Storage reported healthy.
+- The recorded migration ledger contains `0001` through `0008` and `0010`; it contains no `0009`. The existing Store tables, functions, constraints, indexes, and RLS policies are already present, so this release does not rerun Store SQL or manufacture a migration entry.
+- The singleton Store settings row exists, but support email, canonical URL, refund policy, and checkout note are not configured.
+- The production Store currently has no products and no order, payment, refund, or entitlement rows. Therefore pricing, delivery content, and payment lifecycle readiness remain unverified and checkout stays disabled.
+- Supabase Auth currently reports `http://localhost:3000` as its site URL and only the existing `nexzenstudio.vercel.app` URL variants in the redirect allow-list. The final production origin must be explicitly verified and configured by the authorized owner before release.
+
+These observations are configuration/schema evidence only; they are not Razorpay Test Mode payment evidence and do not authorize Live Mode.
+
 ## Current release gate status
 
 This repository contains the provider-backed implementation and local security contracts, but the external payment lifecycle is **not claimed as passed**:
