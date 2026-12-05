@@ -61,3 +61,17 @@ With a real authorized admin session and a real approved Test Mode product:
 10. Confirm checkout, payment, order, entitlement, download, and refund routes return the disabled response again when `STORE_ENABLED=false`.
 
 Do not run production SQL, alter the migration ledger, repair migration `0009`, create fake production products, or upload fixture content to Production as part of this verification.
+
+## Current release gate status
+
+This repository contains the provider-backed implementation and local security contracts, but the external payment lifecycle is **not claimed as passed**:
+
+| Gate | Status | Evidence or blocker |
+|---|---|---|
+| Server-created order, Standard Checkout handoff, signature verification and captured settlement | PASS in source/contracts | `create-order`, `verify`, commerce settlement RPC and focused contract tests are present. |
+| Raw-body webhook HMAC, duplicate events and refund state handling | PASS in source/contracts | `/api/webhooks/razorpay` and the payment/refund RPC contracts are covered locally. |
+| Authorized Razorpay Test Mode success/failure/replay/refund lifecycle | NOT RUN | This agent session has no authorized Test Mode environment settings and no reconciled staging schema/fixtures. |
+| Production checkout | DISABLED | `STORE_ENABLED=false` remains the release default and catalog-only behavior is preserved. |
+| Live Mode configuration or payment activity | BLOCKED | Live mode is hard-rejected by `src/lib/store/razorpay.ts` in this release; no live keys, webhooks, charges or refunds are permitted. |
+
+Actual Test Mode evidence must be captured in an isolated, protected environment using secure platform settings and test instruments. Never substitute source contracts or a successful build for provider/database evidence.

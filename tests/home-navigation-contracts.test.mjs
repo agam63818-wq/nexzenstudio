@@ -58,6 +58,20 @@ test('homepage hero uses the supplied founder image, preserves the orbital layer
   assert.match(globals, /prefers-reduced-motion: reduce/);
 });
 
+test('public navigation does not expose Admin while direct /admin access remains protected', async () => {
+  const navbar = await source('src/components/layout/navbar.tsx');
+  const proxy = await source('src/proxy.ts');
+  const login = await source('src/app/admin/login/page.tsx');
+
+  assert.doesNotMatch(navbar, /href="\/admin\/login"/);
+  assert.doesNotMatch(navbar, />Admin</);
+  assert.doesNotMatch(navbar, />Admin Login</);
+  assert.match(proxy, /matcher: \['\/admin\/:path\*'\]/);
+  assert.match(proxy, /new URL\('\/admin\/login', request\.url\)/);
+  assert.match(proxy, /if \(pathname === '\/admin\/login'\) return NextResponse\.next\(\);/);
+  assert.match(login, /export default async function AdminLoginPage/);
+});
+
 test('Store is the prominent second main navigation link and remains active on Store detail routes', async () => {
   const nav = await source('src/lib/nav.ts');
   const navbar = await source('src/components/layout/navbar.tsx');
