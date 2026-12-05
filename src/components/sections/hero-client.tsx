@@ -73,8 +73,8 @@ const FLOAT_CARDS: FloatCard[] = [
     icon: Cpu,
     accent: 'from-neon-magenta/28 to-neon-purple/12',
     glow: 'shadow-[0_0_40px_-8px_rgba(224,64,251,0.62)]',
-    pos: 'right-[6%] top-[7%] sm:right-[3%] sm:top-[8%]',
-    depth: 14,
+    pos: 'right-[2%] top-[54%] sm:right-[2%] sm:top-[54%]',
+    depth: 12,
     delay: 0.8,
     href: '/games',
     status: 'LIVE',
@@ -101,8 +101,8 @@ const FLOAT_CARDS: FloatCard[] = [
     icon: Download,
     accent: 'from-neon-blue/28 to-neon-cyan/12',
     glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.62)]',
-    pos: 'right-[4%] top-[50%] sm:right-[3%] sm:top-[51%]',
-    depth: 16,
+    pos: 'right-[2%] top-[73%] sm:right-[2%] sm:top-[73%]',
+    depth: 14,
     delay: 1.1,
     href: '/apks',
     status: 'LIVE',
@@ -115,8 +115,8 @@ const FLOAT_CARDS: FloatCard[] = [
     icon: Bot,
     accent: 'from-neon-blue/28 to-neon-purple/12',
     glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.58)]',
-    pos: 'left-[22%] bottom-[3%] sm:left-[18%] sm:bottom-[3%]',
-    depth: 22,
+    pos: 'left-[8%] bottom-[3%] sm:left-[8%] sm:bottom-[3%]',
+    depth: 16,
     delay: 1.25,
     href: '/tools',
     status: 'LIVE',
@@ -129,8 +129,8 @@ const FLOAT_CARDS: FloatCard[] = [
     icon: ShoppingBag,
     accent: 'from-neon-purple/30 to-neon-blue/12',
     glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.68)]',
-    pos: 'right-[18%] bottom-[3%] sm:right-[16%] sm:bottom-[3%]',
-    depth: 28,
+    pos: 'left-[38%] bottom-[3%] sm:left-[38%] sm:bottom-[3%]',
+    depth: 18,
     delay: 1.4,
     href: '/store',
     status: 'COMING SOON',
@@ -270,7 +270,7 @@ function HoloCard({
 
   return (
     <motion.div
-      className={`pointer-events-auto absolute ${card.pos} w-[138px] sm:w-[194px] ${card.mobile ? '' : 'hidden sm:block'}`}
+      className={`pointer-events-auto absolute ${card.pos} w-[132px] sm:w-[184px] ${card.mobile ? '' : 'hidden sm:block'}`}
       style={reduce ? {} : { x: px, y: py }}
       initial={reduce ? {} : { opacity: 0, scale: 0.6, y: 20 }}
       animate={reduce ? {} : { opacity: 1, scale: 1, y: 0 }}
@@ -350,7 +350,7 @@ export function HeroClient({
   return (
     <section
       onMouseMove={onPointerMove}
-      className="relative flex min-h-[92vh] items-center overflow-hidden px-4 pb-24 pt-8 md:px-8 md:pb-20 md:pt-14 xl:pl-24"
+      className="relative flex min-h-[92vh] scroll-mt-20 items-center overflow-hidden px-4 pb-24 pt-[clamp(4.75rem,8vh,7rem)] md:px-8 md:pb-20 md:pt-20 xl:pl-24"
     >
       {/* ── Cosmic background layers ──────────────────────────────────── */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -473,11 +473,11 @@ export function HeroClient({
 
           {/* stats */}
           <motion.div
-            className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 lg:justify-start"
+            className="mt-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 lg:flex-nowrap lg:justify-start xl:gap-x-6"
             {...fadeUp(1)}
           >
             {STATS.map((s) => (
-              <div key={s.label} className="flex items-baseline gap-1.5">
+              <div key={s.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
                 <span className="font-display text-2xl font-black text-gradient">{s.val}</span>
                 <span className="text-xs text-slate-500">{s.label}</span>
               </div>

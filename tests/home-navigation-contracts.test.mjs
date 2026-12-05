@@ -50,6 +50,11 @@ test('homepage hero uses the supplied founder image, preserves the orbital layer
   assert.match(heroClient, /status: 'COMING SOON'/);
   assert.match(heroClient, /gradient-border-animated group\/card relative isolate overflow-visible/);
   assert.match(heroClient, /aria-label=\{`Status: \$\{card\.status\}`\}/);
+  assert.match(heroClient, /pt-\[clamp\(4\.75rem,8vh,7rem\)\]/);
+  assert.match(heroClient, /lg:flex-nowrap/);
+  assert.match(heroClient, /whitespace-nowrap/);
+  assert.match(heroClient, /right-\[2%\] top-\[54%\]/);
+  assert.match(heroClient, /right-\[2%\] top-\[73%\]/);
   assert.match(globals, /prefers-reduced-motion: reduce/);
 });
 
