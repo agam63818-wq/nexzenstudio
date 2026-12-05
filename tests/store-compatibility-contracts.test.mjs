@@ -78,7 +78,7 @@ test('Storage definitions keep private buyer delivery out of direct object reads
   assert.match(migration, /store_private_assets_admin_read\s+on storage\.objects for select to service_role/);
   assert.match(uploadRoute, /requireCatalogAdmin/);
   assert.doesNotMatch(uploadRoute, /requireStoreAdmin/);
-  assert.match(uploadRoute, /admin\.storage\.from\(bucket\)\.upload/);
+  assert.match(uploadRoute, /admin\.storage\.from\(PUBLIC_BUCKET\)\.upload/);
   assert.match(downloadRoute, /store_entitlements/);
   assert.match(downloadRoute, /createSignedUrl\(item\.object_path, 300\)/);
 });

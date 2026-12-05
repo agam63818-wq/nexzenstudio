@@ -82,10 +82,17 @@ test('catalog-only production access leaves purchase, payment and buyer-delivery
   }
 
   const assets = await source('src/app/api/admin/store/assets/route.ts');
+  const uploadIntent = await source('src/app/api/admin/store/assets/upload-intent/route.ts');
+  const uploadComplete = await source('src/app/api/admin/store/assets/complete/route.ts');
   assert.match(assets, /isStoreCatalogAdminEnabled/);
   assert.match(assets, /requireCatalogAdmin/);
-  assert.doesNotMatch(assets, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
   assert.doesNotMatch(assets, /requireStoreAdmin/);
+  for (const route of [uploadIntent, uploadComplete]) {
+    assert.match(route, /isStoreCatalogAdminEnabled/);
+    assert.match(route, /requireCatalogAdmin/);
+    assert.doesNotMatch(route, /isStoreEnabled/);
+    assert.doesNotMatch(route, /requireStoreAdmin/);
+  }
 });
 
 test('every Store API and webhook has a first-line full Store disabled response', async () => {
@@ -101,7 +108,7 @@ test('every Store API and webhook has a first-line full Store disabled response'
 
   const assets = await source('src/app/api/admin/store/assets/route.ts');
   assert.match(assets, /if \(!isStoreCatalogAdminEnabled\(\)\) return storeCatalogAdminDisabledResponse\(\);/);
-  assert.match(assets, /const admin = catalogSession\.adminClient/);
+  assert.match(assets, /const \{ adminClient: admin \} = await requireCatalogAdmin\(\)/);
   assert.doesNotMatch(assets, /storeDisabledResponse/);
 });
 

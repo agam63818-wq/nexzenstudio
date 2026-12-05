@@ -94,14 +94,19 @@ test('entitlement and derived access changes are atomic and download requires bo
 
 test('paid delivery remains server-gated and private storage is not directly buyer-readable', async () => {
   const download = await source('src/app/api/store/download/route.ts');
-  const upload = await source('src/app/api/admin/store/assets/route.ts');
+  const intent = await source('src/app/api/admin/store/assets/upload-intent/route.ts');
+  const complete = await source('src/app/api/admin/store/assets/complete/route.ts');
   const access = await source('supabase/migrations/0013_store_access_storage.sql');
 
   assert.match(download, /\.eq\('access_mode', 'buyer_only'\)/);
   assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
   assert.match(download, /privateBucket === 'store-public'/);
-  assert.match(upload, /data\.access_mode !== 'buyer_only'/);
-  assert.match(upload, /privateBucket !== 'store-private'/);
+  assert.match(intent, /deliveryItem\.access_mode !== 'buyer_only'/);
+  assert.match(intent, /configuredPrivateBucket !== PRIVATE_BUCKET/);
+  assert.match(complete, /objectInfoError \|\| !objectInfo/);
+  assert.match(complete, /actualSize !== intent\.sizeBytes/);
+  assert.match(complete, /actualMime !== intent\.mimeType/);
+  assert.match(complete, /PRIVATE_BUCKET/);
   assert.match(access, /values \(\s*'store-private',\s*'store-private',\s*false/s);
   assert.match(access, /There is intentionally no direct buyer SELECT policy for the private/);
 });

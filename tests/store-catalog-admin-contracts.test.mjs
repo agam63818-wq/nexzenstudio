@@ -45,19 +45,37 @@ test('catalog publishing does not require private delivery while full commerce r
 
 test('catalog-admin asset uploads use the existing managed Storage boundary without enabling checkout', async () => {
   const route = await source('src/app/api/admin/store/assets/route.ts');
+  const intent = await source('src/app/api/admin/store/assets/upload-intent/route.ts');
+  const complete = await source('src/app/api/admin/store/assets/complete/route.ts');
   const uploader = await source('src/components/admin/store/asset-upload.tsx');
   const productPage = await source('src/app/admin/(dashboard)/store/products/[id]/page.tsx');
 
   assert.match(route, /if \(!isStoreCatalogAdminEnabled\(\)\) return storeCatalogAdminDisabledResponse\(\);/);
   assert.match(route, /requireCatalogAdmin/);
-  assert.match(route, /admin\.storage\.from\(bucket\)\.upload/);
-  assert.match(route, /const bucket = isPublic \? 'store-public' : privateBucket/);
+  assert.match(route, /admin\.storage\.from\(PUBLIC_BUCKET\)\.upload/);
+  assert.match(route, /file\.size > MAX_PUBLIC_ASSET_BYTES/);
+  assert.match(route, /PUBLIC_MIME\.has\(file\.type\)/);
+  assert.match(route, /products\/\$\{product\.id\}\/public\/\$\{randomUUID\(\)\}/);
   assert.match(route, /isManagedProductPath/);
-  assert.doesNotMatch(route, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
   assert.doesNotMatch(route, /requireStoreAdmin/);
-  assert.match(route, /const admin = catalogSession\.adminClient/);
-  assert.match(route, /Private uploads must target the existing store-private bucket/);
+  assert.match(intent, /if \(!isStoreCatalogAdminEnabled\(\)\) return storeCatalogAdminDisabledResponse\(\);/);
+  assert.match(intent, /requireCatalogAdmin/);
+  assert.match(intent, /createSignedUploadUrl/);
+  assert.match(intent, /!PRIVATE_MIME\.has\(mimeType\)/);
+  assert.match(intent, /sizeBytes > MAX_PRIVATE_DELIVERY_BYTES/);
+  assert.match(intent, /PRIVATE_BUCKET/);
+  assert.match(intent, /\.eq\('product_id', product\.id\)/);
+  assert.match(complete, /verifyAssetUploadIntent/);
+  assert.match(complete, /\.info\(intent\.path\)/);
+  assert.match(complete, /\.update\(\{ object_path: intent\.path/);
+  assert.match(complete, /isManagedProductPath/);
+  assert.doesNotMatch(intent, /requireStoreAdmin/);
+  assert.doesNotMatch(complete, /requireStoreAdmin/);
   assert.match(uploader, /Public cover image/);
+  assert.match(uploader, /upload-intent/);
+  assert.match(uploader, /uploadToSignedUrl/);
+  assert.match(uploader, /readUploadResponse/);
+  assert.doesNotMatch(uploader, /response\.json\(\)/);
   assert.match(uploader, /allowPrivateDelivery/);
   assert.match(uploader, /buyer-only delivery files/);
   assert.match(productPage, /allowPrivateDelivery=\{isStoreCatalogAdminEnabled\(\)\}/);
