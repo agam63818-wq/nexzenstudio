@@ -1,0 +1,63 @@
+# Razorpay Standard Checkout — Test Mode runbook
+
+This release is intentionally Test Mode only. The server rejects `RAZORPAY_MODE=live` before any Razorpay API request, and production checkout remains behind `STORE_ENABLED`.
+
+## Authorized environment settings
+
+Configure these through the authorized deployment environment settings. Never commit values or paste them into chat.
+
+```text
+RAZORPAY_MODE=test
+RAZORPAY_KEY_ID=rzp_test_<Razorpay Test Mode key ID>
+RAZORPAY_KEY_SECRET=<paired Test Mode key secret>
+RAZORPAY_WEBHOOK_SECRET=<webhook signing secret configured in Razorpay>
+```
+
+Keep these server-only:
+
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+`RAZORPAY_KEY_ID` is not stored in the frontend bundle. The server returns the validated Test Mode key ID only as part of the server-created checkout-order response used by Standard Checkout.
+
+Keep checkout disabled in Production until the full lifecycle passes:
+
+```text
+STORE_ENABLED=false
+STORE_CATALOG_ENABLED=true
+```
+
+For an isolated, protected Test Mode staging/Preview environment only, an authorized operator may set `STORE_ENABLED=true` after the Store schema and a real approved test product are available. Do not enable this on the public Production deployment before verification.
+
+## Razorpay dashboard setup
+
+1. Use the Razorpay **Test Mode** key pair matching the `rzp_test_` prefix.
+2. Add the protected test deployment origin plus `/api/webhooks/razorpay` as the webhook URL.
+3. Configure the same webhook secret as `RAZORPAY_WEBHOOK_SECRET`.
+4. Enable at least:
+   - `payment.captured`
+   - `payment.failed`
+   - `refund.created`
+   - `refund.processed`
+   - `refund.failed`
+5. Do not configure live keys or live webhooks.
+
+The webhook handler verifies the HMAC over the untouched request body before parsing JSON. Replayed payment events are handled by the provider event/payment identity constraints; replayed refund events are keyed by the Razorpay refund ID.
+
+## Lifecycle evidence required before enabling Production checkout
+
+With a real authorized admin session and a real approved Test Mode product:
+
+1. Create a server-side order and record the local order ID and Razorpay provider order ID without exposing secrets.
+2. Complete one successful Razorpay Test Mode payment.
+3. Verify the browser callback reaches `/api/store/checkout/verify`, which resolves the original server-created provider order ID, verifies the signature, fetches the provider payment, checks captured status/amount/currency, and settles the local order.
+4. Confirm exactly one payment row, a paid local order, and entitlements created only after verified capture.
+5. Replay the same captured webhook and confirm it is acknowledged as a duplicate without a second entitlement grant.
+6. Complete one failed Test Mode payment and confirm the local payment/order failure path records no entitlement.
+7. Replay the failed webhook and confirm it is idempotent.
+8. Trigger a Test Mode refund only if the approved staging test requires it, then verify the refund event lifecycle and entitlement state.
+9. Confirm invalid webhook signatures are rejected and do not mutate data.
+10. Confirm checkout, payment, order, entitlement, download, and refund routes return the disabled response again when `STORE_ENABLED=false`.
+
+Do not run production SQL, alter the migration ledger, repair migration `0009`, create fake production products, or upload fixture content to Production as part of this verification.

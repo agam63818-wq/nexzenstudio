@@ -36,7 +36,7 @@ This branch now contains the server-side commerce vertical slice and its prepare
 - Buyer `/auth/login` supports password login, email-confirmed signup, safe callback redirects and guest-to-account library linking.
 - Store availability is explicitly fail-closed through `STORE_ENABLED`; it defaults to false and must remain false until database postflight and external integration verification are complete.
 - Mock catalog fallback is opt-in only when `VERCEL_ENV=preview` and `STORE_ALLOW_MOCK_FALLBACK=true`; it never enables checkout, provider calls, or production sitemap entries.
-- Razorpay uses explicit `RAZORPAY_MODE=test|live` validation: test requires `rzp_test_`, live requires `rzp_live_`, and mismatches fail closed in checkout and webhook paths.
+- Razorpay is hard-pinned to Test Mode in this release: only `RAZORPAY_MODE=test` with an `rzp_test_` key is accepted; live mode and live keys fail closed before checkout, refunds or webhook processing.
 
 ## Deliberate security boundaries
 
@@ -52,7 +52,7 @@ This branch now contains the server-side commerce vertical slice and its prepare
 2. Explain and reconcile the missing `0009`; do not fabricate a replacement migration or mark it applied without exact evidence.
 3. Validate the final migration sequence in an independently provisioned staging project. No Supabase staging branch is currently available for this project.
 4. Review and approve the final SQL, Storage bucket policy, auth email configuration and the implemented server-side admin upload action.
-5. Keep `STORE_ENABLED=false`, set `RAZORPAY_MODE=test` with matching `rzp_test_*` values for staging, configure the Razorpay webhook URL `/api/webhooks/razorpay`, and enable events for captured/failed payments plus refund-created/refund-processed/refund-failed events. Do not configure live keys for staging.
+5. Keep `STORE_ENABLED=false`, set `RAZORPAY_MODE=test` with matching `rzp_test_*` values for the Test Mode lifecycle, configure the Razorpay webhook URL `/api/webhooks/razorpay`, and enable events for captured/failed payments plus refund-created/refund-processed/refund-failed events. This release rejects live Razorpay mode server-side; do not configure live keys.
 6. Apply only the approved out-of-band transaction bundle in `docs/release/`, never through Supabase CLI migration history, then create/verify catalog data, delivery rows and at least one buyer-only file item for each paid product.
 7. Run the staged regression matrix: failed then captured attempts on one provider order, duplicate checkout keys, refund lifecycle/retry, duplicate bundle grants, full refund access recomputation, guest-link scanner/expiry/single-use behavior, buyer signup/login/linking, private download authorization and sales-page rollback behavior.
 

@@ -1,30 +1,28 @@
 import 'server-only';
 
-export type RazorpayMode = 'test' | 'live';
+export type RazorpayMode = 'test';
 
-const RAZORPAY_MODE_VALUES = new Set<RazorpayMode>(['test', 'live']);
+const RAZORPAY_MODE_VALUES = new Set<RazorpayMode>(['test']);
 
 /**
- * The default is intentionally non-live. A deployment must opt into live mode
- * and provide a matching rzp_live_ key explicitly.
+ * Razorpay is intentionally Test Mode only for this release. Reject every
+ * other value before checkout, refunds, or webhook processing can reach the
+ * provider or mutate commerce state.
  */
 export function getRazorpayMode(): RazorpayMode {
   const configured = process.env.RAZORPAY_MODE?.trim().toLowerCase() || 'test';
   if (!RAZORPAY_MODE_VALUES.has(configured as RazorpayMode)) {
-    throw new Error('RAZORPAY_MODE must be either test or live.');
+    throw new Error('RAZORPAY_MODE must be test in this release.');
   }
-  return configured as RazorpayMode;
+  return 'test';
 }
 
 export function getRazorpayConfig() {
   const mode = getRazorpayMode();
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
-  const expectedPrefix = mode === 'test' ? 'rzp_test_' : 'rzp_live_';
+  const expectedPrefix = 'rzp_test_';
 
-  if (mode === 'live' && process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production') {
-    throw new Error('Live Razorpay mode is not allowed on a non-production Vercel deployment.');
-  }
   if (!keyId || !keySecret) {
     throw new Error('Razorpay server environment variables are not configured.');
   }
