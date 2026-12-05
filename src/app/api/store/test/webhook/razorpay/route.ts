@@ -8,6 +8,9 @@ import { testStoreDisabledResponse } from '@/lib/store/test-commerce';
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  // A provider webhook has no browser Auth session; its equivalent request
+  // authorization is the Test-only Razorpay HMAC plus the isolated config.
+  // User-facing Test routes use requireTestBuyerOrResponse instead.
   if (!isTestCheckoutConfigured()) return testStoreDisabledResponse();
   const rawBody = await request.text();
   const signature = request.headers.get('x-razorpay-signature') ?? '';
