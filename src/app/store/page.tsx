@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Compass, ShieldCheck } from 'lucide-react';
 import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
@@ -7,11 +6,16 @@ import { StoreCatalogBrowser } from '@/components/store/store-catalog-browser';
 import { StoreHeader } from '@/components/store/store-header';
 import { StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { publicPageMetadata } from '@/lib/public-metadata';
 
-export const metadata: Metadata = {
-  title: 'Digital Store',
-  description: 'Focused digital tools, prompt systems and creator resources from NexZen Studio.',
-};
+export function generateMetadata() {
+  const pageMetadata = publicPageMetadata({
+    title: 'Digital Store',
+    description: 'Focused digital tools, prompt systems and creator resources from NexZen Studio.',
+    path: '/store',
+  });
+  return isPublicStoreEnabled() ? pageMetadata : { ...pageMetadata, robots: { index: false, follow: false } };
+}
 
 export const dynamic = 'force-dynamic';
 

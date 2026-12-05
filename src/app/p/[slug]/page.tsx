@@ -13,6 +13,7 @@ import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedSt
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { absoluteSiteUrl } from '@/lib/public-metadata';
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -20,7 +21,7 @@ interface Params {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable' };
+  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable', robots: { index: false, follow: false } };
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let liveProduct;
   try {
@@ -30,17 +31,21 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     liveProduct = undefined;
   }
   const product = liveProduct === undefined && allowPreviewFallback ? getMockProduct(slug) : liveProduct;
-  if (!product) return { title: 'Product not found' };
+  if (!product) return { title: 'Product not found', robots: { index: false, follow: false } };
 
+  const description = 'shortDescription' in product ? product.shortDescription : product.short_description ?? undefined;
   return {
     title: product.title,
-    description: 'shortDescription' in product ? product.shortDescription : product.short_description ?? undefined,
+    description,
     alternates: { canonical: `/p/${product.slug}` },
     openGraph: {
-      title: product.title,
-      description: 'shortDescription' in product ? product.shortDescription : product.short_description ?? undefined,
+      title: `${product.title} | NexZen Studio`,
+      description,
+      url: absoluteSiteUrl(`/p/${product.slug}`),
       type: 'website',
+      images: [{ url: absoluteSiteUrl('/opengraph-image'), width: 1200, height: 630, alt: product.title }],
     },
+    twitter: { card: 'summary_large_image', title: `${product.title} | NexZen Studio`, description, images: [absoluteSiteUrl('/opengraph-image')] },
   };
 }
 

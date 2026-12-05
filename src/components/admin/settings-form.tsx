@@ -43,7 +43,7 @@ const FIELDS: Field[] = [
     name: 'contact_email',
     label: 'Contact email',
     type: 'email',
-    placeholder: 'hello@nexzenstudio.com',
+    placeholder: 'owner-approved@example.invalid',
     hint: 'Public contact address shown in the footer. Leave blank to hide it.',
   },
   {

@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
 import { listVideoPrompts } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 
-export const metadata: Metadata = { title: 'Video Prompts', description: 'Video prompts for Seedance, Veo, Runway, Kling and Hailuo.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'Video Prompts', description: 'Video prompts for Seedance, Veo, Runway, Kling and Hailuo.', path: '/videos' });
 export const revalidate = 60;
 
 export default async function VideosPage() {

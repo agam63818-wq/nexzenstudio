@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
 import { listGames } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = { title: 'Games', description: 'Play online or download games with leaderboards and reviews.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'Games', description: 'Play online or download games with leaderboards and reviews.', path: '/games' });
 export const revalidate = 60;
 
 export default async function GamesPage() {

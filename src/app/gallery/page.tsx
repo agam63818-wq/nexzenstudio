@@ -1,10 +1,11 @@
-import type { Metadata } from 'next';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase/server';
 import { EmptyState } from '@/components/ui/content-card';
 import { PageHeader } from '@/components/ui/page-header';
 
-export const metadata: Metadata = { title: 'Gallery', description: 'Images, videos, designs, wallpapers and logos.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'Gallery', description: 'Images, videos, designs, wallpapers and logos.', path: '/gallery' });
 export const revalidate = 60;
 
 interface Item { id: string; title: string; media_url: string; media_type: string; }

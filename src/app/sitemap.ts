@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/utils';
-import { NAV_LINKS } from '@/lib/nav';
+import { EXPLORE_LINKS, NAV_LINKS, PUBLIC_INFORMATION_LINKS } from '@/lib/nav';
 import { listPrompts, listGames, listApks, listBlogs } from '@/lib/queries';
 import { MOCK_PRODUCTS, MOCK_SALES_PAGES } from '@/lib/store/mock-data';
 import { getPublishedStoreProducts, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
@@ -12,7 +12,8 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const storeEnabled = isPublicStoreEnabled();
-  const staticEntries: MetadataRoute.Sitemap = NAV_LINKS
+  const staticLinks = Array.from(new Map([...NAV_LINKS, ...EXPLORE_LINKS, ...PUBLIC_INFORMATION_LINKS].map((link) => [link.href, link])).values());
+  const staticEntries: MetadataRoute.Sitemap = staticLinks
     .filter((link) => storeEnabled || link.href !== '/store')
     .map((link) => ({
       url: `${SITE_URL}${link.href}`,

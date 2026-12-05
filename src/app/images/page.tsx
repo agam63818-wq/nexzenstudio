@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
 import { listImagePrompts } from '@/lib/queries';
 import { ContentCard, EmptyState } from '@/components/ui/content-card';
 
-export const metadata: Metadata = { title: 'Image Prompts', description: 'Image generation prompts with model, style, aspect ratio and more.' };
+import { publicPageMetadata } from '@/lib/public-metadata';
+
+export const metadata = publicPageMetadata({ title: 'Image Prompts', description: 'Image generation prompts with model, style, aspect ratio and more.', path: '/images' });
 export const revalidate = 60;
 
 export default async function ImagesPage() {

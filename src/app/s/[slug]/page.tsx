@@ -10,6 +10,7 @@ import { getPublishedSalesPage } from '@/lib/store/sales';
 import { MOCK_PRODUCTS, getMockSalesPage } from '@/lib/store/mock-data';
 import { StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { absoluteSiteUrl } from '@/lib/public-metadata';
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -19,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable' };
+  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable', robots: { index: false, follow: false } };
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let livePage;
   try {
@@ -29,13 +30,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     livePage = undefined;
   }
   const page = livePage === undefined && allowPreviewFallback ? getMockSalesPage(slug) : livePage;
-  if (!page) return { title: 'Sales page not found' };
+  if (!page) return { title: 'Sales page not found', robots: { index: false, follow: false } };
 
   return {
     title: page.title,
     description: page.description,
     alternates: { canonical: `/s/${page.slug}` },
-    openGraph: { title: page.title, description: page.description, type: 'website' },
+    openGraph: {
+      title: `${page.title} | NexZen Studio`,
+      description: page.description,
+      url: absoluteSiteUrl(`/s/${page.slug}`),
+      type: 'website',
+      images: [{ url: absoluteSiteUrl('/opengraph-image'), width: 1200, height: 630, alt: page.title }],
+    },
+    twitter: { card: 'summary_large_image', title: `${page.title} | NexZen Studio`, description: page.description, images: [absoluteSiteUrl('/opengraph-image')] },
   };
 }
 
