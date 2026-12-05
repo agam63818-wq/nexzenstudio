@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, LockKeyhole, Sparkles } from 'lucide-react';
 
-export function StoreHeader({ compact = false }: { compact?: boolean }) {
+export function StoreHeader({ compact = false, purchasesEnabled = true }: { compact?: boolean; purchasesEnabled?: boolean }) {
   return (
     <div className={`relative overflow-hidden rounded-[2rem] border border-white/10 bg-space-900/75 shadow-glass-lg backdrop-blur-xl ${compact ? 'p-5 sm:p-7' : 'p-6 sm:p-10 lg:p-14'}`}>
       <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full bg-neon-purple/20 blur-[90px]" />
@@ -25,9 +25,9 @@ export function StoreHeader({ compact = false }: { compact?: boolean }) {
           <Link href="/store#featured" className="tap-target inline-flex items-center gap-2 rounded-full bg-neon-gradient px-5 font-bold text-white shadow-neon-md transition hover:shadow-neon-lg">
             Browse products <ArrowRight size={16} />
           </Link>
-          <Link href="/my-purchases" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/10">
+          {purchasesEnabled ? <Link href="/my-purchases" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/10">
             <LockKeyhole size={15} /> My library
-          </Link>
+          </Link> : <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/20 bg-amber-400/5 px-5 text-xs font-semibold text-amber-100/80"><LockKeyhole size={15} /> Purchases coming soon</span>}
         </div>
       </div>
 

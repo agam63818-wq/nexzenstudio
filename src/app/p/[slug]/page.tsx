@@ -11,8 +11,8 @@ import { ProductVisual } from '@/components/store/product-visual';
 import { StoreHeader } from '@/components/store/store-header';
 import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, getPublicProductFeatures, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
-import { StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreEnabled } from '@/lib/store/feature';
+import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
+import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -20,7 +20,7 @@ interface Params {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  if (!isStoreEnabled()) return { title: 'Digital Store unavailable' };
+  if (!isPublicStoreEnabled()) return { title: 'Digital Store unavailable' };
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let liveProduct;
   try {
@@ -48,7 +48,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function ProductPage({ params }: Params) {
   const { slug } = await params;
-  if (!isStoreEnabled()) return <StoreDisabledState />;
+  if (!isPublicStoreEnabled()) return <StoreDisabledState />;
+  const purchasesEnabled = isStoreEnabled();
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let liveProduct;
   try {
@@ -75,7 +76,7 @@ export default async function ProductPage({ params }: Params) {
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[38rem] bg-[radial-gradient(ellipse_60%_55%_at_70%_0%,rgba(155,109,255,0.13),transparent_72%)]" />
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
         {isLiveProduct && <StoreEventTracker eventType="product_view" productSlug={displayProduct.slug} />}
-        <StoreHeader compact />
+        <StoreHeader compact purchasesEnabled={purchasesEnabled} />
 
         <div className="mt-7 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <Link href="/store" className="transition hover:text-white">Digital Store</Link>
@@ -106,14 +107,14 @@ export default async function ProductPage({ params }: Params) {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href={`/checkout?product=${encodeURIComponent(displayProduct.slug)}`} className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 text-sm font-bold text-white shadow-neon-md transition hover:shadow-neon-lg"><LockKeyhole size={15} /> Buy securely</Link>
+              {purchasesEnabled ? <Link href={`/checkout?product=${encodeURIComponent(displayProduct.slug)}`} className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 text-sm font-bold text-white shadow-neon-md transition hover:shadow-neon-lg"><LockKeyhole size={15} /> Buy securely</Link> : <PurchasesComingSoonState compact />}
               <Link href="#delivery" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/15 px-4 text-sm font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/10"><ArrowUpRight size={15} /> See delivery</Link>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-600">Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">{purchasesEnabled ? 'Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.' : 'Catalog-only mode is active. Prices and delivery details are shown for browsing; purchases and downloads are not enabled.'}</p>
 
             <div className="mt-7 flex flex-wrap gap-2">
               <ShareProductButton title={displayProduct.title} />
-              <Link href="/my-purchases" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"><LockKeyhole size={13} /> My library</Link>
+              {purchasesEnabled ? <Link href="/my-purchases" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"><LockKeyhole size={13} /> My library</Link> : <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/20 bg-amber-400/5 px-3 text-xs font-medium text-amber-100/80"><LockKeyhole size={13} /> Purchases coming soon</span>}
             </div>
           </div>
         </div>
@@ -142,7 +143,7 @@ export default async function ProductPage({ params }: Params) {
         </div>
 
         <section id="checkout" className="scroll-mt-28 py-16 sm:py-20">
-          <div className="relative overflow-hidden rounded-[2rem] border border-neon-purple/25 bg-neon-purple/10 p-6 sm:p-10">
+          {purchasesEnabled ? <div className="relative overflow-hidden rounded-[2rem] border border-neon-purple/25 bg-neon-purple/10 p-6 sm:p-10">
             <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-neon-purple/25 blur-[80px]" />
             <div className="relative grid gap-8 lg:grid-cols-[1fr_0.7fr] lg:items-center">
               <div>
@@ -157,7 +158,7 @@ export default async function ProductPage({ params }: Params) {
                 <Link href="/store" className="tap-target mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 text-sm font-semibold text-slate-200 transition hover:bg-white/10"><ArrowLeft size={15} /> Back to store</Link>
               </div>
             </div>
-          </div>
+          </div> : <PurchasesComingSoonState />}
         </section>
 
         <section className="border-t border-white/10 pt-12">

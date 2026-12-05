@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
+import { PurchasesComingSoonState } from './store-status-state';
 
-export function BuyButton({ product, label = 'Buy securely', salesPageSlug }: { product: MockProduct; label?: string; salesPageSlug?: string }) {
+export function BuyButton({ product, label = 'Buy securely', salesPageSlug, purchaseEnabled = true }: { product: MockProduct; label?: string; salesPageSlug?: string; purchaseEnabled?: boolean }) {
   const checkoutContext = salesPageSlug ? `&sales_page=${encodeURIComponent(salesPageSlug)}` : '';
+  if (!purchaseEnabled) return <PurchasesComingSoonState compact />;
   return (
     <Link
       href={`/checkout?product=${encodeURIComponent(product.slug)}${checkoutContext}`}

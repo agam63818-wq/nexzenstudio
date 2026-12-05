@@ -4,9 +4,9 @@ import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
 import { ProductVisual } from './product-visual';
 
-export function ProductCard({ product, featured = false, ctaLabel = 'View product', salesPageSlug }: { product: MockProduct; featured?: boolean; ctaLabel?: string; salesPageSlug?: string }) {
+export function ProductCard({ product, featured = false, ctaLabel = 'View product', salesPageSlug, purchaseEnabled = true }: { product: MockProduct; featured?: boolean; ctaLabel?: string; salesPageSlug?: string; purchaseEnabled?: boolean }) {
   const checkoutContext = salesPageSlug ? `&sales_page=${encodeURIComponent(salesPageSlug)}` : '';
-  const ctaHref = ctaLabel.toLowerCase().includes('buy')
+  const ctaHref = purchaseEnabled && ctaLabel.toLowerCase().includes('buy')
     ? `/checkout?product=${encodeURIComponent(product.slug)}${checkoutContext}`
     : `/p/${product.slug}`;
   return (

@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { ArrowRight, Check, ChevronDown, Layers3 } from 'lucide-react';
 import type { MockProduct, MockSalesPageBlock } from '@/lib/store/mock-data';
+import { PurchasesComingSoonState } from './store-status-state';
 import { ProductCard } from './product-card';
 import { ProductVisual } from './product-visual';
 
-export function SalesPageSection({ block, products, salesPageSlug }: { block: MockSalesPageBlock; products: MockProduct[]; salesPageSlug?: string }) {
+export function SalesPageSection({ block, products, salesPageSlug, purchaseEnabled = true }: { block: MockSalesPageBlock; products: MockProduct[]; salesPageSlug?: string; purchaseEnabled?: boolean }) {
   if (block.type === 'hero') {
     const heroProduct = products[0];
     return (
@@ -51,8 +52,9 @@ export function SalesPageSection({ block, products, salesPageSlug }: { block: Mo
           </div>
           <p className="max-w-sm text-sm leading-relaxed text-slate-500 sm:text-right">{block.description}</p>
         </div>
+        {!purchaseEnabled && <div className="mb-5"><PurchasesComingSoonState compact /></div>}
         <div className="grid gap-5 lg:grid-cols-3">
-          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} ctaLabel="Buy now" salesPageSlug={salesPageSlug} />)}
+          {selectedProducts.map((product) => <ProductCard key={product.id} product={product} ctaLabel={purchaseEnabled ? 'Buy now' : 'View product'} purchaseEnabled={purchaseEnabled} salesPageSlug={salesPageSlug} />)}
         </div>
       </section>
     );
