@@ -138,34 +138,37 @@ where schemaname = 'public'
   and tablename like 'store_%'
 order by tablename, indexname;
 
--- 8. Required routines: identity arguments, owner, language, volatility,
--- SECURITY DEFINER state, search_path, and complete definition. Compare the
--- definition text/hash with the approved migration artifact outside production.
-with required(function_name, identity_arguments) as (
+-- 8. Required routines: normalized catalog argument types, owner, language,
+-- volatility, SECURITY DEFINER state, search_path, and complete definition.
+-- Compare the definition text/hash with the approved migration artifact
+-- outside production. Match pg_proc.proargtypes by type OID and ordinal
+-- position; do not use a formatted signature that may contain parameter names.
+with required(function_name, argument_types) as (
   values
-    ('is_admin', ''),
-    ('store_touch_updated_at', ''),
-    ('store_consume_guest_claim_rate_limit', 'text, integer, integer'),
-    ('store_prevent_order_item_mutation', ''),
-    ('store_prevent_order_item_component_mutation', ''),
-    ('store_enforce_monotonic_commerce_state', ''),
-    ('store_claim_checkout_idempotency', 'text, text, text, integer'),
-    ('store_bind_checkout_idempotency', 'text, text, text, uuid'),
-    ('store_grant_entitlement', 'uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb'),
-    ('store_record_failed_payment', 'text, text, text, text, bigint, text'),
-    ('store_settle_captured_payment', 'text, text, text, text, bigint, text, boolean, jsonb'),
-    ('store_revoke_entitlement', 'uuid, uuid, text'),
-    ('store_record_refund_event', 'text, text, bigint, text'),
-    ('store_consume_guest_claim', 'text, text, timestamptz'),
-    ('store_replace_sales_page_blocks', 'uuid, jsonb'),
-    ('store_release_coupon_reservation', 'uuid'),
-    ('store_reserve_coupon', 'text, uuid, uuid, bigint, bigint'),
-    ('store_release_coupon_after_failed_order', ''),
-    ('store_touch_settings_updated_at', '')
+    ('is_admin', ARRAY[]::oid[]),
+    ('store_touch_updated_at', ARRAY[]::oid[]),
+    ('store_consume_guest_claim_rate_limit', ARRAY['text'::regtype::oid, 'integer'::regtype::oid, 'integer'::regtype::oid]::oid[]),
+    ('store_prevent_order_item_mutation', ARRAY[]::oid[]),
+    ('store_prevent_order_item_component_mutation', ARRAY[]::oid[]),
+    ('store_enforce_monotonic_commerce_state', ARRAY[]::oid[]),
+    ('store_claim_checkout_idempotency', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'integer'::regtype::oid]::oid[]),
+    ('store_bind_checkout_idempotency', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'uuid'::regtype::oid]::oid[]),
+    ('store_grant_entitlement', ARRAY['uuid'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_record_failed_payment', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_settle_captured_payment', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid, 'boolean'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_revoke_entitlement', ARRAY['uuid'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_record_refund_event', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_consume_guest_claim', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'timestamptz'::regtype::oid]::oid[]),
+    ('store_replace_sales_page_blocks', ARRAY['uuid'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_release_coupon_reservation', ARRAY['uuid'::regtype::oid]::oid[]),
+    ('store_reserve_coupon', ARRAY['text'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'bigint'::regtype::oid, 'bigint'::regtype::oid]::oid[]),
+    ('store_release_coupon_after_failed_order', ARRAY[]::oid[]),
+    ('store_touch_settings_updated_at', ARRAY[]::oid[])
 )
 select r.function_name,
-       r.identity_arguments,
+       r.argument_types::regtype[] as expected_argument_types,
        (p.oid is not null) as exists,
+       case when p.oid is null then null else p.proargtypes::oid[]::regtype[] end as actual_argument_types,
        case when p.oid is null then null else pg_get_userbyid(p.proowner) end as owner_role,
        l.lanname as language,
        case when p.oid is null then null else p.provolatile end as volatility,
@@ -177,7 +180,19 @@ from required r
 left join pg_proc p
   on p.pronamespace = 'public'::regnamespace
  and p.proname = r.function_name
- and pg_get_function_identity_arguments(p.oid) = r.identity_arguments
+ and p.pronargs = cardinality(r.argument_types)
+ and not exists (
+   select 1
+   from (
+     select actual.position, actual.type_oid, expected_type.type_oid
+     from unnest(p.proargtypes::oid[]) with ordinality
+       as actual(type_oid, position)
+     full join unnest(r.argument_types) with ordinality
+       as expected_type(type_oid, position)
+       using (position)
+     where actual.type_oid is distinct from expected_type.type_oid
+   ) signature_mismatch
+ )
 left join pg_language l on l.oid = p.prolang
 order by r.function_name;
 
@@ -198,29 +213,64 @@ order by routine_name, specific_name, grantee, privilege_type;
 -- 9a. Security regression summary for every Store SECURITY DEFINER routine.
 -- Every row must return security_regression_pass = true. The owner must be a
 -- trusted migration owner (normally postgres/supabase_admin), not an untrusted
--- API role. No direct anon/authenticated/PUBLIC EXECUTE is allowed.
-with expected(function_name, identity_arguments) as (
+-- API role. No direct anon/authenticated/PUBLIC EXECUTE is allowed. Match
+-- pg_proc.proargtypes by normalized type OID and ordinal position; only matched
+-- functions reach aclexplode(), so missing functions fail closed without passing
+-- a zero-dimensional empty ACL array to PostgreSQL.
+with expected(function_name, argument_types) as (
   values
-    ('store_consume_guest_claim_rate_limit', 'text, integer, integer'),
-    ('store_claim_checkout_idempotency', 'text, text, text, integer'),
-    ('store_bind_checkout_idempotency', 'text, text, text, uuid'),
-    ('store_grant_entitlement', 'uuid, uuid, uuid, uuid, text, text, text, uuid, text, text, text, text, jsonb'),
-    ('store_record_failed_payment', 'text, text, text, text, bigint, text'),
-    ('store_settle_captured_payment', 'text, text, text, text, bigint, text, boolean, jsonb'),
-    ('store_revoke_entitlement', 'uuid, uuid, text'),
-    ('store_record_refund_event', 'text, text, bigint, text'),
-    ('store_consume_guest_claim', 'text, text, timestamptz'),
-    ('store_replace_sales_page_blocks', 'uuid, jsonb'),
-    ('store_release_coupon_reservation', 'uuid'),
-    ('store_reserve_coupon', 'text, uuid, uuid, bigint, bigint'),
-    ('store_release_coupon_after_failed_order', '')
-), routines as (
+    ('store_consume_guest_claim_rate_limit', ARRAY['text'::regtype::oid, 'integer'::regtype::oid, 'integer'::regtype::oid]::oid[]),
+    ('store_claim_checkout_idempotency', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'integer'::regtype::oid]::oid[]),
+    ('store_bind_checkout_idempotency', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'uuid'::regtype::oid]::oid[]),
+    ('store_grant_entitlement', ARRAY['uuid'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_record_failed_payment', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_settle_captured_payment', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid, 'boolean'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_revoke_entitlement', ARRAY['uuid'::regtype::oid, 'uuid'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_record_refund_event', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'bigint'::regtype::oid, 'text'::regtype::oid]::oid[]),
+    ('store_consume_guest_claim', ARRAY['text'::regtype::oid, 'text'::regtype::oid, 'timestamptz'::regtype::oid]::oid[]),
+    ('store_replace_sales_page_blocks', ARRAY['uuid'::regtype::oid, 'jsonb'::regtype::oid]::oid[]),
+    ('store_release_coupon_reservation', ARRAY['uuid'::regtype::oid]::oid[]),
+    ('store_reserve_coupon', ARRAY['text'::regtype::oid, 'uuid'::regtype::oid, 'uuid'::regtype::oid, 'bigint'::regtype::oid, 'bigint'::regtype::oid]::oid[]),
+    ('store_release_coupon_after_failed_order', ARRAY[]::oid[])
+), matched as (
   select e.function_name,
-         e.identity_arguments,
+         e.argument_types,
          p.oid,
          p.proowner,
          p.prosecdef,
          p.proconfig,
+         p.proacl
+  from expected e
+  join pg_proc p
+    on p.pronamespace = 'public'::regnamespace
+   and p.proname = e.function_name
+   and p.pronargs = cardinality(e.argument_types)
+   and not exists (
+     select 1
+     from (
+       select actual.position, actual.type_oid, expected_type.type_oid
+       from unnest(p.proargtypes::oid[]) with ordinality
+         as actual(type_oid, position)
+       full join unnest(e.argument_types) with ordinality
+         as expected_type(type_oid, position)
+         using (position)
+       where actual.type_oid is distinct from expected_type.type_oid
+     ) signature_mismatch
+   )
+), acl_entries as (
+  select m.function_name,
+         a.grantee,
+         a.privilege_type
+  from matched m
+  cross join lateral aclexplode(
+    case
+      when m.proacl is null then acldefault('f', m.proowner)
+      when array_ndims(m.proacl) = 1 then m.proacl
+      else null::aclitem[]
+    end
+  ) a
+), acl_state as (
+  select m.function_name,
          coalesce(bool_or(a.privilege_type = 'EXECUTE' and a.grantee = 0), false) as public_execute,
          coalesce(bool_or(a.privilege_type = 'EXECUTE' and r.rolname = 'anon'), false) as anon_execute,
          coalesce(bool_or(a.privilege_type = 'EXECUTE' and r.rolname = 'authenticated'), false) as authenticated_execute,
@@ -228,28 +278,35 @@ with expected(function_name, identity_arguments) as (
          coalesce(bool_or(
            a.privilege_type = 'EXECUTE'
            and a.grantee <> 0
-           and a.grantee <> p.proowner
+           and a.grantee <> m.proowner
            and r.rolname <> 'service_role'
          ), false) as unexpected_execute
-  from expected e
-  left join pg_proc p
-    on p.pronamespace = 'public'::regnamespace
-   and p.proname = e.function_name
-   and pg_get_function_identity_arguments(p.oid) = e.identity_arguments
-  left join lateral aclexplode(
-    case when p.oid is null then '{}'::aclitem[]
-         else coalesce(p.proacl, acldefault('f', p.proowner))
-    end
-  ) a on true
+  from matched m
+  left join acl_entries a on a.function_name = m.function_name
   left join pg_roles r on r.oid = a.grantee
-  group by e.function_name, e.identity_arguments, p.oid, p.proowner, p.prosecdef, p.proconfig
+  group by m.function_name, m.proowner
+), routines as (
+  select e.function_name,
+         e.argument_types,
+         m.oid,
+         m.proowner,
+         m.prosecdef,
+         m.proconfig,
+         coalesce(a.public_execute, false) as public_execute,
+         coalesce(a.anon_execute, false) as anon_execute,
+         coalesce(a.authenticated_execute, false) as authenticated_execute,
+         coalesce(a.service_role_execute, false) as service_role_execute,
+         coalesce(a.unexpected_execute, false) as unexpected_execute
+  from expected e
+  left join matched m on m.function_name = e.function_name
+  left join acl_state a on a.function_name = e.function_name
 )
 select function_name,
-       identity_arguments,
+       argument_types::regtype[] as expected_argument_types,
        (oid is not null) as exists,
        case when oid is null then null else pg_get_userbyid(proowner) end as owner_role,
        coalesce(prosecdef, false) as security_definer,
-       coalesce(proconfig @> array['search_path=pg_catalog, public, pg_temp'], false) as safe_search_path,
+       coalesce(proconfig, ARRAY[]::text[]) @> ARRAY['search_path=pg_catalog, public, pg_temp'] as safe_search_path,
        service_role_execute,
        public_execute,
        anon_execute,
@@ -257,7 +314,7 @@ select function_name,
        unexpected_execute,
        (oid is not null
         and prosecdef
-        and proconfig @> array['search_path=pg_catalog, public, pg_temp']
+        and coalesce(proconfig, ARRAY[]::text[]) @> ARRAY['search_path=pg_catalog, public, pg_temp']
         and service_role_execute
         and not public_execute
         and not anon_execute
