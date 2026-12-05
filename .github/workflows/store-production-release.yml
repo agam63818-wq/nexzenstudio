@@ -302,6 +302,7 @@ jobs:
       - name: Inject Session Pooler password into mode-600 PGPASSFILE
         env:
           STORE_SESSION_POOLER_PASSWORD: ${{ secrets.STORE_SESSION_POOLER_PASSWORD }}
+          STORE_SESSION_POOLER_HOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
         run: |
@@ -310,8 +311,12 @@ jobs:
             echo 'STOP: STORE_SESSION_POOLER_PASSWORD is not configured.' >&2
             exit 1
           }
-          test "$PGHOST" = 'aws-0-ap-south-1.pooler.supabase.com' || {
-            echo 'STOP: Session Pooler host is not the approved target host.' >&2
+          test "$STORE_SESSION_POOLER_HOST" = 'aws-1-ap-south-1.pooler.supabase.com' || {
+            echo 'STOP: STORE_SESSION_POOLER_HOST is not the approved current Supabase endpoint.' >&2
+            exit 1
+          }
+          test "$PGHOST" = "$STORE_SESSION_POOLER_HOST" || {
+            echo 'STOP: PGHOST does not match STORE_SESSION_POOLER_HOST.' >&2
             exit 1
           }
           test "$PGUSER" = "postgres.$SUPABASE_PROJECT_REF" || {
@@ -826,6 +831,7 @@ jobs:
       - name: Inject Session Pooler password into mode-600 PGPASSFILE
         env:
           STORE_SESSION_POOLER_PASSWORD: ${{ secrets.STORE_SESSION_POOLER_PASSWORD }}
+          STORE_SESSION_POOLER_HOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
         run: |
@@ -834,8 +840,12 @@ jobs:
             echo 'STOP: STORE_SESSION_POOLER_PASSWORD is not configured.' >&2
             exit 1
           }
-          test "$PGHOST" = 'aws-0-ap-south-1.pooler.supabase.com' || {
-            echo 'STOP: Session Pooler host is not the approved target host.' >&2
+          test "$STORE_SESSION_POOLER_HOST" = 'aws-1-ap-south-1.pooler.supabase.com' || {
+            echo 'STOP: STORE_SESSION_POOLER_HOST is not the approved current Supabase endpoint.' >&2
+            exit 1
+          }
+          test "$PGHOST" = "$STORE_SESSION_POOLER_HOST" || {
+            echo 'STOP: PGHOST does not match STORE_SESSION_POOLER_HOST.' >&2
             exit 1
           }
           test "$PGUSER" = "postgres.$SUPABASE_PROJECT_REF" || {
