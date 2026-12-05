@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Search, Sparkles, Zap } from 'lucide-react';
+import { Menu, X, Search, Zap } from 'lucide-react';
 import { NAV_LINKS } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -75,13 +75,6 @@ export function Navbar() {
           >
             <Search size={18} />
           </Link>
-          <Link
-            href="/admin/login"
-            className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm transition-all duration-300 hover:border-neon-purple/50 hover:bg-white/10 hover:shadow-neon-sm sm:flex"
-          >
-            <Sparkles size={13} className="text-neon-purple" />
-            Admin
-          </Link>
           <button
             type="button"
             aria-label="Toggle menu"
@@ -129,16 +122,6 @@ export function Navbar() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 border-t border-white/[0.08] pt-3">
-            <Link
-              href="/admin/login"
-              onClick={() => setOpen(false)}
-              className="tap-target flex items-center gap-2 rounded-xl border border-neon-purple/30 bg-neon-purple/10 px-4 font-medium text-white transition-all duration-200 hover:bg-neon-purple/20"
-            >
-              <Sparkles size={15} className="text-neon-purple" />
-              Admin Login
-            </Link>
-          </div>
         </div>
       </div>
     </header>
