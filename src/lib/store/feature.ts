@@ -1,14 +1,20 @@
 import 'server-only';
 
 import { NextResponse } from 'next/server';
+import { isIsolatedRazorpayTestEnvironment } from '@/lib/store/test-environment';
 
 export const STORE_DISABLED_MESSAGE = 'The Digital Store is not enabled in this environment.';
 export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog is not enabled in this environment.';
 export const STORE_CATALOG_ADMIN_DISABLED_MESSAGE = 'Digital Store catalog administration is not enabled in this environment.';
 
-/** Full Store access includes checkout, payments, entitlements, downloads and admin operations. */
+/**
+ * Full Store access includes checkout, payments, entitlements, downloads and
+ * admin operations. This release is Test Mode-only, so the explicit feature
+ * flag is also subject to the separate-database isolation guard. A copied
+ * `STORE_ENABLED=true` cannot turn checkout on against the production project.
+ */
 export function isStoreEnabled() {
-  return process.env.STORE_ENABLED === 'true';
+  return process.env.STORE_ENABLED === 'true' && isIsolatedRazorpayTestEnvironment();
 }
 
 /**

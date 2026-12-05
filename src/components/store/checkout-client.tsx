@@ -35,8 +35,8 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email, couponCode: couponCode.trim() || undefined, salesPageSlug }),
       });
-      const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; discountPaise?: number; currency?: string; keyId?: string };
-      if (!orderResponse.ok || !order.providerOrderId || !order.keyId) throw new Error(order.error ?? 'Unable to start checkout.');
+      const order = (await orderResponse.json()) as { error?: string; localOrderId?: string; providerOrderId?: string; amountPaise?: number; discountPaise?: number; currency?: string; keyId?: string; mode?: 'test'; modeLabel?: string };
+      if (!orderResponse.ok || !order.providerOrderId || !order.keyId || order.mode !== 'test') throw new Error(order.error ?? 'Unable to start checkout.');
       if (order.discountPaise) setMessage(`Coupon applied: ${formatINR(order.discountPaise)} off. Opening secure payment…`);
       if (!window.Razorpay) throw new Error('Razorpay Checkout is still loading. Please try again.');
 
@@ -107,6 +107,7 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple">Secure checkout</p>
       <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-white">Unlock {product.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-slate-400">The server re-reads the published product price and creates the Razorpay order in paise. Access is granted only after signature and captured-payment verification.</p>
+      <div className="mt-5 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-200">Razorpay Test Mode</p><p className="mt-2 text-xs leading-relaxed text-amber-100/70">This protected checkout uses Test Mode credentials and test instruments only. It does not create a live charge. Test orders stay in the isolated Test Mode Store environment.</p></div>
 
       <div className="mt-6 border-y border-white/10 py-5"><div className="flex items-center justify-between gap-4"><span className="text-sm text-slate-400">One-time access</span><span className="font-display text-2xl font-black text-white">{formatINR(product.price_paise)}</span></div><p className="mt-2 text-[11px] text-slate-600">Any coupon is validated against the current server catalog before the provider order is created.</p></div>
 

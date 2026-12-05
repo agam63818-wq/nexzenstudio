@@ -2,6 +2,10 @@ import 'server-only';
 
 export type RazorpayMode = 'test';
 
+export const RAZORPAY_TEST_MODE_LABEL = 'Razorpay Test Mode';
+export const RAZORPAY_TEST_PRODUCT_SLUG = 'kaggle-free-tpu-setup-guide';
+export const RAZORPAY_TEST_PRODUCT_PRICE_PAISE = 6000;
+
 const RAZORPAY_MODE_VALUES = new Set<RazorpayMode>(['test']);
 
 /**
