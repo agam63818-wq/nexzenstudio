@@ -23,7 +23,8 @@ test('coupon pricing is server-authoritative, reserved atomically and released o
   assert.match(commerce, /calculateCouponDiscount/);
   assert.match(commerce, /store_reserve_coupon/);
   assert.match(commerce, /coupon_code_snapshot/);
-  assert.match(checkout, /couponCode/);
+  assert.match(checkout, /api\/store\/test-payment/);
+  assert.doesNotMatch(checkout, /couponCode|Idempotency-Key/);
   assert.match(action, /discountType/);
   assert.match(action, /store_coupons/);
 });

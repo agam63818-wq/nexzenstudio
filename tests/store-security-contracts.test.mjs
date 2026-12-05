@@ -153,7 +153,8 @@ test('checkout idempotency and rate limiting are server-enforced and bound befor
   assert.match(checkout, /bound !== true/);
   assert.match(migration, /primary key \(identity_hash, idempotency_key\)/);
   assert.match(migration, /'in_progress'/);
-  assert.match(client, /'Idempotency-Key': idempotencyKey/);
+  assert.match(client, /api\/store\/test-payment/);
+  assert.doesNotMatch(client, /Idempotency-Key|couponCode/);
 });
 
 test('guest claim GET is scanner-safe; only an explicit POST consumes a token and creates a session', async () => {

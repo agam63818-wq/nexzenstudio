@@ -6,7 +6,13 @@ import { formatINR } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { calculateCouponDiscount, isManagedProductPath } from '@/lib/store/rules';
-import { getRazorpayConfig } from '@/lib/store/razorpay';
+import {
+  getRazorpayConfig,
+  RAZORPAY_TEST_MODE_LABEL,
+  RAZORPAY_TEST_PRODUCT_PRICE_PAISE,
+  RAZORPAY_TEST_PRODUCT_SLUG,
+} from '@/lib/store/razorpay';
+import { isTestBuyerEmailAllowed } from '@/lib/store/test-environment';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 
 export { calculateCouponDiscount } from '@/lib/store/rules';
@@ -410,6 +416,9 @@ export async function ensureCustomer(email: string, userId?: string) {
 }
 
 export async function createCheckoutOrder(input: CheckoutInput) {
+  if (process.env.RAZORPAY_MODE?.trim().toLowerCase() !== 'live') {
+    throw new Error('Legacy Production commerce checkout is disabled in this Razorpay Test-only release.');
+  }
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 20) {
     throw new Error('Choose at least one product.');
   }
@@ -421,6 +430,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (user && !user.email_confirmed_at) throw new Error('Confirm your account email before purchasing as an authenticated buyer.');
   const email = normalizeEmail(user?.email ?? input.email ?? '');
   if (!isValidEmail(email)) throw new Error('A valid email address is required.');
+  if (!isTestBuyerEmailAllowed(email)) throw new Error('This Test Mode checkout is restricted to an authorized buyer.');
 
   const requested = new Map<string, number>();
   for (const item of input.items) {
@@ -457,6 +467,21 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (!products || products.length !== requested.size) throw new Error('One or more products are unavailable.');
   if (products.some((product) => product.currency !== DEFAULT_CURRENCY || Number(product.price_paise) <= 0)) {
     throw new Error('One or more products are not purchasable in the configured currency.');
+  }
+
+  // This release is deliberately scoped to the existing ₹60 Kaggle guide.
+  // Keep the allowlist server-side so adding another published catalog row
+  // cannot silently make it purchasable with the Test Mode credentials.
+  const testProduct = products[0];
+  if (
+    requested.size !== 1
+    || !testProduct
+    || testProduct.slug !== RAZORPAY_TEST_PRODUCT_SLUG
+    || Number(requested.get(RAZORPAY_TEST_PRODUCT_SLUG)) !== 1
+    || Number(testProduct.price_paise) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE
+    || testProduct.currency !== DEFAULT_CURRENCY
+  ) {
+    throw new Error('Test Mode checkout is currently limited to the ₹60 Kaggle Free TPU Setup Guide.');
   }
   if (salesPageSlug) {
     await assertSalesPageCheckoutContext(admin, salesPageSlug, products.map((product) => product.id));
@@ -525,6 +550,8 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       discountPaise: Number(order.discount_paise ?? discountPaise),
       currency: order.currency,
       keyId: razorpayConfig.keyId,
+      mode: razorpayConfig.mode,
+      modeLabel: RAZORPAY_TEST_MODE_LABEL,
       displayAmount: formatINR(Number(order.total_paise)),
     };
   };
@@ -661,7 +688,11 @@ export async function createCheckoutOrder(input: CheckoutInput) {
         amount: Number(order.total_paise),
         currency: order.currency,
         receipt: order.id,
-        notes: { nexzen_order_id: order.id },
+        notes: {
+          nexzen_order_id: order.id,
+          checkout_mode: razorpayConfig.mode,
+          checkout_label: RAZORPAY_TEST_MODE_LABEL,
+        },
       }),
     });
 

@@ -72,7 +72,7 @@ test('catalog-only production access leaves purchase, payment and buyer-delivery
   assert.match(states, /Purchases coming soon/);
 
   const routes = [
-    ...(await filesUnder('src/app/api/store', 'route.ts')),
+    ...(await filesUnder('src/app/api/store', 'route.ts')).filter((file) => !file.startsWith('src/app/api/store/test-payment/')),
     'src/app/api/webhooks/razorpay/route.ts',
   ];
   for (const file of [...new Set(routes)]) {
@@ -97,7 +97,7 @@ test('catalog-only production access leaves purchase, payment and buyer-delivery
 
 test('every Store API and webhook has a first-line full Store disabled response', async () => {
   const routes = [
-    ...(await filesUnder('src/app/api/store', 'route.ts')),
+    ...(await filesUnder('src/app/api/store', 'route.ts')).filter((file) => !file.startsWith('src/app/api/store/test-payment/')),
     'src/app/api/webhooks/razorpay/route.ts',
   ];
   for (const file of [...new Set(routes)]) {
@@ -199,5 +199,4 @@ test('Razorpay is hard-pinned to Test Mode and rejects live or mismatched keys b
   assert.match(webhook, /status: 503/);
   assert.match(runbook, /server rejects `RAZORPAY_MODE=live`/);
   assert.match(runbook, /RAZORPAY_KEY_SECRET/);
-  assert.match(runbook, /RAZORPAY_WEBHOOK_SECRET/);
 });

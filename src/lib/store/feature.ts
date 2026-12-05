@@ -1,14 +1,24 @@
 import 'server-only';
 
 import { NextResponse } from 'next/server';
+import { isRazorpayConfigValid } from '@/lib/store/razorpay';
+import { isTestPaymentConfigurationReady } from '@/lib/store/test-environment';
 
 export const STORE_DISABLED_MESSAGE = 'The Digital Store is not enabled in this environment.';
 export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog is not enabled in this environment.';
 export const STORE_CATALOG_ADMIN_DISABLED_MESSAGE = 'Digital Store catalog administration is not enabled in this environment.';
 
-/** Full Store access includes checkout, payments, entitlements, downloads and admin operations. */
+/**
+ * Legacy customer checkout remains disabled in this Test-verification release.
+ * It cannot be activated by the Razorpay Test flag. Razorpay is hard-pinned to
+ * Test Mode in this release, so this legacy customer-commerce gate stays closed
+ * and cannot write provider Test payments into Production orders or entitlements.
+ */
 export function isStoreEnabled() {
-  return process.env.STORE_ENABLED === 'true';
+  return process.env.STORE_ENABLED === 'true'
+    && process.env.RAZORPAY_MODE?.trim().toLowerCase() === 'live'
+    && isRazorpayConfigValid()
+    && !isTestPaymentConfigurationReady();
 }
 
 /**
