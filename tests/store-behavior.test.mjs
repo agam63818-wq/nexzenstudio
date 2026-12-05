@@ -52,6 +52,14 @@ test('published sales pages pass only explicitly linked products to their render
   assert.match(source, /block\.type === 'product_grid' \? block\.productSlugs : \[\]/);
 });
 
+test('public catalog supports text search in addition to category filtering', async () => {
+  const source = await (await import('node:fs/promises')).readFile(new URL('../src/components/store/store-catalog-browser.tsx', import.meta.url), 'utf8');
+  assert.match(source, /type="search"/);
+  assert.match(source, /setQuery/);
+  assert.match(source, /product\.shortDescription/);
+  assert.match(source, /product\.tags/);
+});
+
 test('guest claim requests do not create arbitrary customer rows or reveal linked accounts', async () => {
   const source = await (await import('node:fs/promises')).readFile(new URL('../src/lib/store/guest.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /ensureCustomer\(/);
