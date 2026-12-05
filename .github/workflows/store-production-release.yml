@@ -348,6 +348,10 @@ jobs:
           PGHOST: ${{ vars.STORE_SESSION_POOLER_HOST }}
           PGUSER: ${{ vars.STORE_SESSION_POOLER_USER }}
         run: |
+          # GitHub Actions invokes bash with errexit by default. Disable it so
+          # each intentionally failing diagnostic probe is recorded instead of
+          # aborting the diagnostic step at the first failed probe.
+          set +e
           set -u
           evidence="$RUNNER_TEMP/store-release-evidence"
           report="$evidence/session-pooler-diagnostics.txt"
@@ -402,9 +406,38 @@ jobs:
             record_probe "${label}_dns" "$rc" "$dns_file"
             timeout 5 bash -c 'cat < /dev/null > "/dev/tcp/$0/$1"' "$host" "$port" > "$tcp_file" 2>&1; rc=$?
             record_probe "${label}_tcp" "$rc" "$tcp_file"
-            openssl s_client -starttls postgres -connect "$host:$port" -servername "$host" \
-              -CAfile "$PGSSLROOTCERT" -verify_return_error -brief \
-              </dev/null > "$tls_file" 2>&1; rc=$?
+            python3 - "$host" "$port" "$PGSSLROOTCERT" <<'PY' > "$tls_file" 2>&1
+          import socket
+          import ssl
+          import struct
+          import sys
+
+          host, port, ca_file = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          ssl_request = struct.pack("!II", 8, 80877103)
+          try:
+              with socket.create_connection((host, port), timeout=5) as raw:
+                  raw.sendall(ssl_request)
+                  response = raw.recv(1)
+                  if response == b"N":
+                      print("postgres_ssl_response=N tls=refused")
+                      raise SystemExit(10)
+                  if response != b"S":
+                      print(f"postgres_ssl_response={response.hex() or 'EOF'} tls=not_negotiated")
+                      raise SystemExit(11)
+                  context = ssl.create_default_context(cafile=ca_file)
+                  with context.wrap_socket(raw, server_hostname=host) as tls:
+                      print(f"postgres_ssl_response=S tls_verified=yes protocol={tls.version()} cipher={tls.cipher()[0]}")
+          except ssl.SSLCertVerificationError as error:
+              print(f"tls_error=certificate_verification type={type(error).__name__}")
+              raise SystemExit(12)
+          except ssl.SSLError as error:
+              print(f"tls_error=ssl type={type(error).__name__}")
+              raise SystemExit(13)
+          except (OSError, socket.timeout) as error:
+              print(f"tls_error=socket type={type(error).__name__} errno={getattr(error, 'errno', 'none')}")
+              raise SystemExit(14)
+          PY
+            rc=$?
             record_probe "${label}_tls" "$rc" "$tls_file"
           }
           transport_probe session_pooler "$PGHOST" "$PGPORT"
@@ -431,6 +464,13 @@ jobs:
           psql_probe session_pooler_read_write read-write 5432
           psql_probe session_pooler_any any 5432
           cat "$report"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '### Sanitized Session Pooler diagnostics'
+              echo
+              cat "$report"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Capture connection context without credentials
         env:
