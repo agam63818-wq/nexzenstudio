@@ -268,6 +268,13 @@ body {
     animation: streak-move 13s linear infinite 2s;
   }
 
+  /* ── Hero: cinematic supplied founder image ──────────────────────── */
+  .hero-photo-shell {
+    isolation: isolate;
+    background: #070818;
+    box-shadow: 0 0 90px rgba(79, 142, 247, 0.16), 0 0 140px rgba(155, 109, 255, 0.14);
+  }
+
   /* ── Hero: holographic platform ─────────────────────────────────── */
   .platform-disc {
     width: 340px;

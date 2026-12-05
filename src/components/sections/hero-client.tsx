@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import {
   Play,
   Sparkles,
@@ -12,8 +12,8 @@ import {
   Gamepad2,
   Download,
   Bot,
-  Code2,
   Cpu,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   motion,
@@ -31,10 +31,9 @@ const ICONS = { instagram: InstagramIcon, youtube: YoutubeIcon, github: GithubIc
 
 const BADGE_ITEMS = ['AI', 'Games', 'Apps', 'Automation', 'Resources'];
 
-/* Floating holographic cards that orbit the portrait.
-   `depth` drives parallax strength; `pos` places the card around the stage.
-   `href` makes the card clickable; `table` shows a live published count.
-   `mobile` gates whether the card shows on small screens (fewer + smaller). */
+/* Floating holographic cards that orbit the supplied founder image.
+   Cards stay relative to the image stage so their status badges travel with
+   them through every transform and animation frame. */
 type FloatCard = {
   id: string;
   title: string;
@@ -45,9 +44,9 @@ type FloatCard = {
   pos: string;
   depth: number;
   delay: number;
-  href?: string;
+  href: string;
+  status: 'LIVE' | 'COMING SOON';
   table?: string;
-  live?: boolean;
   mobile?: boolean;
 };
 
@@ -57,82 +56,85 @@ const FLOAT_CARDS: FloatCard[] = [
     title: 'AI Prompts',
     desc: 'ChatGPT, Claude, Gemini & more',
     icon: Brain,
-    accent: 'from-neon-purple/25 to-neon-blue/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.6)]',
-    pos: 'left-[-6%] top-[12%] sm:left-[-7%] sm:top-[11%]',
-    depth: 26,
-    delay: 0.9,
+    accent: 'from-neon-purple/30 to-neon-blue/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.65)]',
+    pos: 'left-[1%] top-[7%] sm:left-[0%] sm:top-[8%]',
+    depth: 18,
+    delay: 0.65,
     href: '/prompts',
+    status: 'LIVE',
     table: 'prompts',
-    live: true,
     mobile: true,
   },
   {
     id: 'neurozen',
     title: 'NeuroZen',
-    desc: 'Brain training · Boost your mind',
+    desc: 'Brain training & cognitive games',
     icon: Cpu,
-    accent: 'from-neon-magenta/25 to-neon-purple/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(224,64,251,0.6)]',
-    pos: 'right-[-6%] top-[10%] sm:right-[-9%] sm:top-[9%]',
-    depth: 34,
-    delay: 1.05,
-    live: true,
+    accent: 'from-neon-magenta/28 to-neon-purple/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(224,64,251,0.62)]',
+    pos: 'right-[1%] top-[7%] sm:right-[0%] sm:top-[8%]',
+    depth: 24,
+    delay: 0.8,
+    href: '/games',
+    status: 'LIVE',
+  },
+  {
+    id: 'games',
+    title: 'Games',
+    desc: 'Play online games',
+    icon: Gamepad2,
+    accent: 'from-neon-purple/28 to-neon-magenta/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.62)]',
+    pos: 'left-[1%] top-[56%] sm:left-[0%] sm:top-[58%]',
+    depth: 20,
+    delay: 0.95,
+    href: '/games',
+    status: 'LIVE',
+    table: 'games',
     mobile: true,
   },
   {
     id: 'apk',
     title: 'APK Store',
-    desc: 'Download latest apps & games',
+    desc: 'Discover Android apps',
     icon: Download,
-    accent: 'from-neon-blue/25 to-neon-cyan/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.6)]',
-    pos: 'right-[-7%] top-[45%] sm:right-[-10%] sm:top-[43%]',
-    depth: 40,
-    delay: 1.2,
+    accent: 'from-neon-blue/28 to-neon-cyan/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.62)]',
+    pos: 'right-[0%] top-[50%] sm:right-[0%] sm:top-[51%]',
+    depth: 26,
+    delay: 1.1,
     href: '/apks',
+    status: 'LIVE',
     table: 'apks',
-    mobile: true,
-  },
-  {
-    id: 'games',
-    title: 'Games',
-    desc: 'Play online games & challenges',
-    icon: Gamepad2,
-    accent: 'from-neon-purple/25 to-neon-magenta/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.6)]',
-    pos: 'left-[-7%] top-[44%] sm:left-[-11%] sm:top-[40%]',
-    depth: 30,
-    delay: 1.35,
-    href: '/games',
-    table: 'games',
-    mobile: true,
-  },
-  {
-    id: 'resources',
-    title: 'Resources',
-    desc: 'Templates, tools & PDFs',
-    icon: Code2,
-    accent: 'from-neon-cyan/25 to-neon-blue/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(0,229,255,0.55)]',
-    pos: 'left-[-6%] bottom-[4%] sm:left-[-8%] sm:bottom-[3%]',
-    depth: 22,
-    delay: 1.5,
-    href: '/resources',
-    table: 'resources',
   },
   {
     id: 'tools',
     title: 'AI Tools',
-    desc: 'Top AI tools, reviewed',
+    desc: 'Explore powerful AI tools',
     icon: Bot,
-    accent: 'from-neon-blue/25 to-neon-purple/10',
-    glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.55)]',
-    pos: 'right-[-4%] bottom-[6%] sm:right-[-5%] sm:bottom-[5%]',
-    depth: 36,
-    delay: 1.65,
+    accent: 'from-neon-blue/28 to-neon-purple/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(79,142,247,0.58)]',
+    pos: 'left-[22%] bottom-[3%] sm:left-[18%] sm:bottom-[3%]',
+    depth: 22,
+    delay: 1.25,
     href: '/tools',
+    status: 'LIVE',
     table: 'tools',
+  },
+  {
+    id: 'digital-store',
+    title: 'Digital Store',
+    desc: 'Premium digital products',
+    icon: ShoppingBag,
+    accent: 'from-neon-purple/30 to-neon-blue/12',
+    glow: 'shadow-[0_0_40px_-8px_rgba(155,109,255,0.68)]',
+    pos: 'right-[18%] bottom-[3%] sm:right-[16%] sm:bottom-[3%]',
+    depth: 28,
+    delay: 1.4,
+    href: '/store',
+    status: 'COMING SOON',
+    mobile: true,
   },
 ];
 
@@ -210,27 +212,39 @@ function HoloCard({
     [reduce]
   );
 
+  const isComingSoon = card.status === 'COMING SOON';
   const cardInner = (
     <motion.div
       onMouseMove={reduce ? undefined : onGlareMove}
       style={reduce ? {} : { rotateX: tiltX, rotateY: tiltY, rotateZ: tiltZ, transformStyle: 'preserve-3d' }}
       whileHover={reduce ? {} : { scale: 1.06 }}
-      className={`gradient-border-animated group/card overflow-hidden rounded-2xl bg-gradient-to-br ${card.accent} ${card.glow} p-3 transition-shadow duration-300 hover:shadow-card-hover sm:p-3.5`}
+      className={`gradient-border-animated group/card relative isolate overflow-visible rounded-2xl bg-gradient-to-br ${card.accent} ${card.glow} p-3 transition-shadow duration-300 hover:shadow-card-hover sm:p-3.5`}
     >
       {/* pointer-following glare */}
       <div className="card-glare" ref={glareRef} />
       {/* static top sheen */}
       <div className="pointer-events-none absolute inset-0 rounded-2xl bg-card-shine opacity-60" />
 
-      {/* LIVE badge */}
-      {card.live && (
-        <span className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 backdrop-blur-sm">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
-          <span className="text-[8px] font-bold uppercase tracking-[0.2em] text-emerald-300">Live</span>
-        </span>
-      )}
+      {/* Status is anchored to this card, never the viewport or orbit stage. */}
+      <span
+        aria-label={`Status: ${card.status}`}
+        className={`absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.14em] backdrop-blur-md sm:text-[8px] ${
+          isComingSoon
+            ? 'border-neon-purple/35 bg-neon-purple/15 text-violet-200'
+            : 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
+        }`}
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            isComingSoon
+              ? 'bg-neon-purple shadow-[0_0_6px_rgba(155,109,255,0.9)]'
+              : 'animate-pulse bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+          }`}
+        />
+        {card.status}
+      </span>
 
-      <div className="relative flex items-center gap-2.5">
+      <div className="relative flex items-center gap-2.5 pt-4">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/15 bg-white/10 sm:h-9 sm:w-9">
           <Icon size={16} className="text-white" />
         </span>
@@ -242,7 +256,7 @@ function HoloCard({
         </div>
       </div>
 
-      {/* live published count */}
+      {/* Optional live published count */}
       {typeof count === 'number' && count > 0 && (
         <div className="relative mt-2 flex items-center justify-between border-t border-white/10 pt-1.5">
           <span className="font-display text-sm font-black text-gradient">{count}+</span>
@@ -256,7 +270,7 @@ function HoloCard({
 
   return (
     <motion.div
-      className={`pointer-events-auto absolute ${card.pos} w-[136px] sm:w-[190px] ${card.mobile ? '' : 'hidden sm:block'}`}
+      className={`pointer-events-auto absolute ${card.pos} w-[138px] sm:w-[194px] ${card.mobile ? '' : 'hidden sm:block'}`}
       style={reduce ? {} : { x: px, y: py }}
       initial={reduce ? {} : { opacity: 0, scale: 0.6, y: 20 }}
       animate={reduce ? {} : { opacity: 1, scale: 1, y: 0 }}
@@ -269,7 +283,7 @@ function HoloCard({
         {card.href ? (
           <Link
             href={card.href}
-            aria-label={`${card.title} — ${card.desc}`}
+            aria-label={`${card.title} — ${card.desc} — ${card.status}`}
             className="tap-target flex flex-col justify-center rounded-2xl focus-visible:ring-2 focus-visible:ring-neon-purple focus-visible:ring-offset-2 focus-visible:ring-offset-space-950"
           >
             {cardInner}
@@ -336,7 +350,7 @@ export function HeroClient({
   return (
     <section
       onMouseMove={onPointerMove}
-      className="relative min-h-[92vh] overflow-hidden px-4 pt-8 pb-20 md:px-8 md:pt-14 xl:pl-24 flex items-center"
+      className="relative flex min-h-[92vh] items-center overflow-hidden px-4 pb-24 pt-8 md:px-8 md:pb-20 md:pt-14 xl:pl-24"
     >
       {/* ── Cosmic background layers ──────────────────────────────────── */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -395,7 +409,7 @@ export function HeroClient({
       </motion.div>
 
       {/* ── Main grid ─────────────────────────────────────────────────── */}
-      <div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-4">
+      <div className="relative z-10 mx-auto grid w-full max-w-[1440px] items-center gap-10 lg:grid-cols-[minmax(0,0.84fr)_minmax(0,1.16fr)] lg:gap-8 xl:gap-14">
         {/* ─────────── LEFT: copy ─────────── */}
         <div className="order-2 text-center lg:order-1 lg:text-left">
           {/* pill badge */}
@@ -427,8 +441,7 @@ export function HeroClient({
             className="mx-auto mt-6 max-w-lg text-base leading-relaxed text-slate-400 lg:mx-0"
             {...fadeUp(0.7)}
           >
-            The ultimate hub for AI prompts, apps, games, tools & creative
-            resources — crafted for creators. Explore, copy, and share in one tap.
+            A premium technology studio for AI, games, apps, automation and digital products — built to turn curious ideas into useful experiences.
           </motion.p>
 
           {/* CTAs */}
@@ -472,61 +485,56 @@ export function HeroClient({
           </motion.div>
         </div>
 
-        {/* ─────────── RIGHT: portrait stage ─────────── */}
+        {/* ─────────── RIGHT: supplied cinematic founder image ─────────── */}
         <motion.div
           ref={stageRef}
-          className="perspective-1000 order-1 relative mx-auto aspect-[4/5] w-full max-w-[560px] lg:order-2"
-          initial={reduce ? {} : { opacity: 0, scale: 0.94 }}
+          className="perspective-1000 order-1 relative mx-auto aspect-[16/9] w-full max-w-[780px] lg:order-2"
+          initial={reduce ? {} : { opacity: 0, scale: 0.96 }}
           animate={reduce ? {} : { opacity: 1, scale: 1 }}
-          transition={{ duration: 0.9, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.9, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
-          {/* R3F cosmic scene behind everything */}
-          <AdaptiveThree pointer={scenePointer} />
+          {/* Keep the existing orbital R3F layer as a depth system around the photo. */}
+          <div className="pointer-events-none absolute inset-[-12%] z-0 opacity-80 sm:inset-[-10%]">
+            <AdaptiveThree pointer={scenePointer} />
+          </div>
 
-          {/* Portrait + platform column */}
+          <div className="pointer-events-none absolute -inset-10 rounded-[3rem] bg-[radial-gradient(ellipse_at_65%_50%,rgba(155,109,255,0.25),transparent_62%)] blur-3xl" />
+
+          {/* The supplied image is kept at its native composition and blended at
+              the edges instead of being placed in a hard rectangular frame. */}
           <motion.div
-            className="absolute inset-0 z-10 flex items-end justify-center"
+            className="absolute inset-0 z-10"
             style={reduce ? {} : { x: portraitX, y: portraitY }}
           >
-            <div className="relative flex h-full w-full items-end justify-center">
-              {/* volumetric spotlight from platform up */}
-              <div className="pointer-events-none absolute bottom-[8%] left-1/2 h-[70%] w-[60%] -translate-x-1/2 bg-[radial-gradient(ellipse_at_bottom,rgba(79,142,247,0.35),transparent_70%)] blur-2xl" />
-
-              {/* portrait */}
-              <div className="relative h-[82%] w-auto animate-[portrait-float_7s_ease-in-out_infinite]">
-                <Image
-                  src="/hero/portrait.png"
-                  alt="NexZen Studio creator"
-                  width={1000}
-                  height={1282}
-                  priority
-                  sizes="(max-width: 1024px) 70vw, 480px"
-                  className="h-full w-auto select-none object-contain object-bottom drop-shadow-[0_0_60px_rgba(79,142,247,0.45)]"
-                  draggable={false}
-                />
-                {/* blue rim light on portrait */}
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(0,229,255,0.12)_100%)] mix-blend-screen" />
-              </div>
-
-              {/* holographic platform (CSS, layered under portrait feet) */}
-              <div className="pointer-events-none absolute bottom-[3%] left-1/2 -translate-x-1/2">
-                <div className="platform-disc" />
-                <div className="platform-ring" />
-                <div className="platform-glow" />
-              </div>
+            <div className="hero-photo-shell relative h-full w-full overflow-hidden rounded-[2.25rem]">
+              <Image
+                src="/hero/founder-workspace.png"
+                alt="NexZen Studio founder in a cinematic purple technology workspace"
+                fill
+                priority
+                quality={90}
+                sizes="(max-width: 1023px) 100vw, 60vw"
+                className="select-none object-contain object-center"
+                draggable={false}
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-space-950/90 via-space-950/20 to-transparent" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-space-950/70 via-transparent to-transparent" />
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_45%,transparent_32%,rgba(7,8,24,0.22)_78%,rgba(3,4,13,0.55)_100%)]" />
+              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_34%,rgba(155,109,255,0.1)_52%,transparent_70%)] mix-blend-screen" />
             </div>
           </motion.div>
 
-          {/* Floating glass cards (orbit + parallax + tilt) */}
+          {/* Six accessible glass cards stay inside this stage. Their status
+              badges are descendants of each transformed card wrapper. */}
           <div className="pointer-events-none absolute inset-0 z-20">
-            {FLOAT_CARDS.map((c) => (
+            {FLOAT_CARDS.map((card) => (
               <HoloCard
-                key={c.id}
-                card={c}
+                key={card.id}
+                card={card}
                 mx={smx}
                 my={smy}
                 reduce={reduce}
-                count={c.table ? counts?.[c.table] : undefined}
+                count={card.table ? counts?.[card.table] : undefined}
               />
             ))}
           </div>
