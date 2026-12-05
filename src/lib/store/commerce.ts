@@ -202,6 +202,7 @@ export async function getPublishedStoreProducts() {
     .from('store_products')
     .select(STORE_PRODUCT_COLUMNS)
     .eq('status', 'published')
+    .eq('currency', DEFAULT_CURRENCY)
     .order('featured', { ascending: false })
     .order('published_at', { ascending: false });
   if (error) throw error;
@@ -215,6 +216,7 @@ export async function getPublishedStoreProduct(slug: string) {
     .select(STORE_PRODUCT_COLUMNS)
     .eq('slug', slug)
     .eq('status', 'published')
+    .eq('currency', DEFAULT_CURRENCY)
     .maybeSingle();
   if (error) throw error;
   return data as StoreProductRecord | null;

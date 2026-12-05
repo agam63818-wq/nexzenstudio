@@ -74,8 +74,10 @@ test('store policy pages keep commerce claims behind the existing gate', async (
   const checkout = await source('src/app/checkout/page.tsx');
   const download = await source('src/app/api/store/download/route.ts');
   const docs = await source('docs/public-policy-payment-readiness.md');
+  const commerce = await source('src/lib/store/commerce.ts');
 
   assert.match(store, /if \(!isPublicStoreEnabled\(\)\)/);
+  assert.match(commerce, /\.eq\('currency', DEFAULT_CURRENCY\)/);
   assert.match(product, /PurchasesComingSoonState/);
   assert.match(checkout, /if \(!isStoreEnabled\(\)\)/);
   assert.match(download, /if \(!isStoreEnabled\(\)\)/);
