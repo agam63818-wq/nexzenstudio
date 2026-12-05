@@ -56,7 +56,7 @@ test('full Store is disabled by default while catalog-only production access sta
   }
 });
 
-test('catalog-only production access leaves every purchase, payment and delivery API behind the full Store gate', async () => {
+test('catalog-only production access leaves purchase, payment and buyer-delivery APIs behind the full Store gate while admin asset uploads remain available', async () => {
   const feature = await source('src/lib/store/feature.ts');
   const checkout = await source('src/app/checkout/page.tsx');
   const product = await source('src/app/p/[slug]/page.tsx');
@@ -84,8 +84,8 @@ test('catalog-only production access leaves every purchase, payment and delivery
   const assets = await source('src/app/api/admin/store/assets/route.ts');
   assert.match(assets, /isStoreCatalogAdminEnabled/);
   assert.match(assets, /requireCatalogAdmin/);
-  assert.match(assets, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
-  assert.match(assets, /requireStoreAdmin/);
+  assert.doesNotMatch(assets, /kind === 'paid_delivery' && !isStoreEnabled\(\)/);
+  assert.doesNotMatch(assets, /requireStoreAdmin/);
 });
 
 test('every Store API and webhook has a first-line full Store disabled response', async () => {
@@ -101,7 +101,8 @@ test('every Store API and webhook has a first-line full Store disabled response'
 
   const assets = await source('src/app/api/admin/store/assets/route.ts');
   assert.match(assets, /if \(!isStoreCatalogAdminEnabled\(\)\) return storeCatalogAdminDisabledResponse\(\);/);
-  assert.match(assets, /if \(kind === 'paid_delivery' && !isStoreEnabled\(\)\) return storeDisabledResponse\(\);/);
+  assert.match(assets, /const admin = catalogSession\.adminClient/);
+  assert.doesNotMatch(assets, /storeDisabledResponse/);
 });
 
 test('catalog administration is available independently while commerce administration stays full-Store gated', async () => {

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { requireCatalogAdmin, requireStoreAdmin, revalidateStore } from '@/lib/store/admin';
+import { requireCatalogAdmin, revalidateStore } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
-import { isStoreCatalogAdminEnabled, isStoreEnabled, storeCatalogAdminDisabledResponse, storeDisabledResponse } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, storeCatalogAdminDisabledResponse } from '@/lib/store/feature';
 
 export const runtime = 'nodejs';
 
@@ -34,9 +34,12 @@ export async function POST(request: Request) {
     const deliveryItemId = String(formData.get('delivery_item_id') ?? '');
     if (!(file instanceof File) || !file.size || !productId) return NextResponse.json({ error: 'A product and non-empty file are required.' }, { status: 400 });
     if (!['cover', 'social', 'paid_delivery'].includes(kind)) return NextResponse.json({ error: 'Invalid asset kind.' }, { status: 400 });
-    if (kind === 'paid_delivery' && !isStoreEnabled()) return storeDisabledResponse();
 
-    const admin = kind === 'paid_delivery' ? (await requireStoreAdmin()).adminClient : catalogSession.adminClient;
+    // Asset administration is intentionally catalog-scoped: an authenticated
+    // member of `admins` may prepare public visuals and buyer-only delivery
+    // files while checkout, payments, entitlements and buyer downloads remain
+    // behind the separate full-Store gate.
+    const admin = catalogSession.adminClient;
     const isPublic = kind !== 'paid_delivery';
     const maxBytes = isPublic ? 10 * 1024 * 1024 : 500 * 1024 * 1024;
     const allowed = isPublic ? PUBLIC_MIME : PRIVATE_MIME;
@@ -65,7 +68,7 @@ export async function POST(request: Request) {
     }
 
     const privateBucket = process.env.STORE_PRIVATE_BUCKET ?? 'store-private';
-    if (!isPublic && privateBucket === 'store-public') throw new Error('Private uploads cannot target the public bucket.');
+    if (!isPublic && privateBucket !== 'store-private') throw new Error('Private uploads must target the existing store-private bucket.');
     const bucket = isPublic ? 'store-public' : privateBucket;
     const prefix = isPublic ? 'public' : 'private';
     const path = `products/${product.id}/${prefix}/${randomUUID()}.${EXTENSIONS[file.type]}`;

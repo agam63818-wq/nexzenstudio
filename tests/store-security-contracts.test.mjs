@@ -101,7 +101,7 @@ test('paid delivery remains server-gated and private storage is not directly buy
   assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
   assert.match(download, /privateBucket === 'store-public'/);
   assert.match(upload, /data\.access_mode !== 'buyer_only'/);
-  assert.match(upload, /privateBucket === 'store-public'/);
+  assert.match(upload, /privateBucket !== 'store-private'/);
   assert.match(access, /values \(\s*'store-private',\s*'store-private',\s*false/s);
   assert.match(access, /There is intentionally no direct buyer SELECT policy for the private/);
 });
