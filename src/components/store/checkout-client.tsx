@@ -11,7 +11,7 @@ declare global {
   }
 }
 
-export function CheckoutClient({ product, salesPageSlug }: { product: StoreProductRecord; salesPageSlug?: string }) {
+export function CheckoutClient({ product, salesPageSlug, apiBase = '/api/store/checkout', analyticsEndpoint = '/api/store/events' }: { product: StoreProductRecord; salesPageSlug?: string; apiBase?: string; analyticsEndpoint?: string | null }) {
   const [email, setEmail] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'pending' | 'success' | 'error'>('idle');
@@ -21,16 +21,18 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
     event.preventDefault();
     setState('loading');
     setMessage('Creating a secure order from the current product price…');
-    void fetch('/api/store/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'checkout_start', productSlug: product.slug, pageSlug: salesPageSlug }),
-      keepalive: true,
-    }).catch(() => undefined);
+    if (analyticsEndpoint) {
+      void fetch(analyticsEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventType: 'checkout_start', productSlug: product.slug, pageSlug: salesPageSlug }),
+        keepalive: true,
+      }).catch(() => undefined);
+    }
 
     try {
       const idempotencyKey = crypto.randomUUID();
-      const orderResponse = await fetch('/api/store/checkout/create-order', {
+      const orderResponse = await fetch(`${apiBase}/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({ items: [{ slug: product.slug, quantity: 1 }], email, couponCode: couponCode.trim() || undefined, salesPageSlug }),
@@ -55,7 +57,7 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
           setState('pending');
           setMessage('Payment returned. Verifying the captured payment securely…');
           try {
-            const verifyResponse = await fetch('/api/store/checkout/verify', {
+            const verifyResponse = await fetch(`${apiBase}/verify`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ localOrderId: order.localOrderId, ...response }),
@@ -73,6 +75,12 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
         modal: {
           ondismiss: () => {
             if (!paymentVerified) {
+              void fetch(`${apiBase}/cancelled`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ localOrderId: order.localOrderId, razorpay_order_id: order.providerOrderId }),
+                keepalive: true,
+              }).catch(() => undefined);
               setState('idle');
               setMessage('Checkout was closed. No access was granted.');
             }
@@ -84,7 +92,7 @@ export function CheckoutClient({ product, salesPageSlug }: { product: StoreProdu
         const failedOrderId = failure.error?.metadata?.order_id;
         const failedPaymentId = failure.error?.metadata?.payment_id;
         if (failedOrderId && failedPaymentId) {
-          void fetch('/api/store/checkout/failed', {
+          void fetch(`${apiBase}/failed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ localOrderId: order.localOrderId, razorpay_order_id: failedOrderId, razorpay_payment_id: failedPaymentId }),

@@ -1,12 +1,10 @@
 import 'server-only';
 
 /**
- * Full Store checkout is Test Mode-only in this release. The provider mode
- * check is not enough on its own: a Test Mode payment written to the live
- * Supabase project could still create a real customer's entitlement. Require
- * an explicitly named, different Supabase project for every enabled test
- * deployment so commerce rows, customers, access records and private assets
- * cannot share the production database.
+ * Test checkout runs inside the existing Production deployment, but its
+ * commerce data plane is a different Supabase project. The Production URL is
+ * deliberately not replaced; this module validates the two projects before a
+ * Test Mode route can do any commerce work.
  */
 export function supabaseProjectRefFromUrl(value = process.env.NEXT_PUBLIC_SUPABASE_URL) {
   const raw = value?.trim();
@@ -21,6 +19,14 @@ export function supabaseProjectRefFromUrl(value = process.env.NEXT_PUBLIC_SUPABA
   }
 }
 
+export function productionSupabaseProjectRef() {
+  return supabaseProjectRefFromUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+}
+
+export function testSupabaseProjectRef() {
+  return supabaseProjectRefFromUrl(process.env.STORE_TEST_SUPABASE_URL);
+}
+
 function configuredTestBuyerEmails() {
   return (process.env.STORE_TEST_BUYER_EMAILS ?? '')
     .split(',')
@@ -29,23 +35,39 @@ function configuredTestBuyerEmails() {
 }
 
 /**
- * Returns true only when the current Supabase URL is the explicitly approved
- * Test Mode project, not the protected production project. The buyer allowlist
- * keeps a public test deployment from becoming an unaudited test-order sink.
+ * Test checkout is a separate data plane, not a replacement for Production.
+ * This check intentionally runs before a Test Supabase client is created.
  */
-export function isIsolatedRazorpayTestEnvironment() {
-  const currentProjectRef = supabaseProjectRefFromUrl();
-  const testProjectRef = process.env.STORE_TEST_SUPABASE_PROJECT_REF?.trim();
-  const productionProjectRef = process.env.STORE_PRODUCTION_SUPABASE_PROJECT_REF?.trim();
+export function isTestCheckoutConfigured() {
+  const productionRef = productionSupabaseProjectRef();
+  const configuredProductionRef = process.env.STORE_PRODUCTION_SUPABASE_PROJECT_REF?.trim();
+  const testRef = testSupabaseProjectRef();
+  const configuredTestRef = process.env.STORE_TEST_SUPABASE_PROJECT_REF?.trim();
+  const currentProjectRef = productionRef;
+  const productionProjectRef = configuredProductionRef;
+  const testProjectRef = testRef;
+  const projectsAreSame = currentProjectRef === testProjectRef;
+  const projectsDiffer = testRef !== productionRef;
   const mode = process.env.RAZORPAY_MODE?.trim().toLowerCase() || 'test';
 
-  return mode === 'test'
+  return process.env.STORE_TEST_CHECKOUT_ENABLED === 'true'
+    && mode === 'test'
     && Boolean(currentProjectRef)
-    && Boolean(testProjectRef)
     && Boolean(productionProjectRef)
-    && currentProjectRef === testProjectRef
+    && currentProjectRef === productionProjectRef
+    && Boolean(testProjectRef)
+    && Boolean(configuredTestRef)
+    && testProjectRef === configuredTestRef
+    && projectsDiffer
+    && !projectsAreSame
     && testProjectRef !== productionProjectRef
+    && Boolean(process.env.STORE_TEST_SUPABASE_SERVICE_ROLE_KEY)
     && configuredTestBuyerEmails().length > 0;
+}
+
+/** Backwards-compatible name retained for the full Store safety contract. */
+export function isIsolatedRazorpayTestEnvironment() {
+  return isTestCheckoutConfigured();
 }
 
 export function isTestBuyerEmailAllowed(email: string) {
@@ -54,18 +76,25 @@ export function isTestBuyerEmailAllowed(email: string) {
 }
 
 export function getTestEnvironmentDiagnostic() {
-  const currentProjectRef = supabaseProjectRefFromUrl();
-  const testProjectRef = process.env.STORE_TEST_SUPABASE_PROJECT_REF?.trim();
-  const productionProjectRef = process.env.STORE_PRODUCTION_SUPABASE_PROJECT_REF?.trim();
+  const productionRef = productionSupabaseProjectRef();
+  const configuredProductionRef = process.env.STORE_PRODUCTION_SUPABASE_PROJECT_REF?.trim();
+  const testRef = testSupabaseProjectRef();
+  const configuredTestRef = process.env.STORE_TEST_SUPABASE_PROJECT_REF?.trim();
 
-  if (!currentProjectRef || !testProjectRef || !productionProjectRef) {
-    return 'Test checkout requires an explicitly configured Test Mode Supabase project and a separate protected production project reference.';
+  if (!productionRef || !testRef || !configuredProductionRef || !configuredTestRef) {
+    return 'Test checkout requires separate Production and Test Supabase project configuration.';
   }
-  if (currentProjectRef !== testProjectRef || testProjectRef === productionProjectRef) {
-    return 'Test checkout is blocked because the configured Supabase project is not isolated from the protected production project.';
+  if (productionRef !== configuredProductionRef || testRef !== configuredTestRef || testRef === productionRef) {
+    return 'Test checkout is blocked because its Supabase project is not isolated from the Production project.';
+  }
+  if (!process.env.STORE_TEST_SUPABASE_SERVICE_ROLE_KEY) {
+    return 'Test checkout requires a server-only Test Supabase service-role key.';
   }
   if (!configuredTestBuyerEmails().length) {
     return 'Test checkout requires an authorized Test Mode buyer email allowlist.';
+  }
+  if (process.env.STORE_TEST_CHECKOUT_ENABLED !== 'true') {
+    return 'Test checkout is disabled by the deployment feature flag.';
   }
   return 'Test checkout isolation is ready; provider credentials and the private delivery precondition still require separate verification.';
 }

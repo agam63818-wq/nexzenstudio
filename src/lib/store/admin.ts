@@ -1,11 +1,14 @@
 import 'server-only';
 
 import { revalidatePath } from 'next/cache';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createTestAdminClient } from '@/lib/supabase/test-admin';
 import { isStoreCatalogAdminEnabled, isStoreEnabled, STORE_CATALOG_ADMIN_DISABLED_MESSAGE, STORE_DISABLED_MESSAGE } from '@/lib/store/feature';
+import { isTestBuyerEmailAllowed, isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
-async function authenticateStoreAdmin() {
+async function authenticateStoreAdmin(adminClient: SupabaseClient = createAdminClient()) {
   const authClient = await createClient();
   const { data, error } = await authClient.auth.getUser();
   if (error) throw error;
@@ -19,7 +22,7 @@ async function authenticateStoreAdmin() {
   if (adminError) throw adminError;
   if (!admin) throw new Error('Admin authorization is required.');
 
-  return { user: data.user, adminClient: createAdminClient() };
+  return { user: data.user, adminClient };
 }
 
 /** Full commerce administration. This remains disabled with checkout and payments. */
@@ -32,6 +35,17 @@ export async function requireStoreAdmin() {
 export async function requireCatalogAdmin() {
   if (!isStoreCatalogAdminEnabled()) throw new Error(STORE_CATALOG_ADMIN_DISABLED_MESSAGE);
   return authenticateStoreAdmin();
+}
+
+/** Production Auth/admin authorization, but an isolated Test Supabase data plane. */
+export async function requireTestCatalogAdmin() {
+  if (!isTestCheckoutConfigured()) throw new Error('Test Mode is not configured.');
+  const testAdmin = createTestAdminClient();
+  const { user } = await authenticateStoreAdmin(testAdmin);
+  if (!user.email_confirmed_at || !user.email || !isTestBuyerEmailAllowed(user.email)) {
+    throw new Error('A confirmed, allowlisted Test Mode admin account is required.');
+  }
+  return { user, adminClient: testAdmin };
 }
 
 export function revalidateStore() {

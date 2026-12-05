@@ -8,6 +8,8 @@ import { getPublishedSalesPage } from '@/lib/store/sales';
 import { getPublishedStoreProduct, getStoreDataDiagnostic, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { PurchasesComingSoonState, StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isStoreCatalogEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { isAuthorizedTestBuyer } from '@/lib/store/test-access';
+import { RAZORPAY_TEST_PRODUCT_SLUG } from '@/lib/store/razorpay';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,8 +24,12 @@ function pageContainsProduct(page: Awaited<ReturnType<typeof getPublishedSalesPa
 }
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ product?: string; sales_page?: string }> }) {
-  if (!isStoreEnabled()) return isStoreCatalogEnabled() ? <PurchasesComingSoonState /> : <StoreDisabledState />;
   const { product: slug, sales_page: salesPageSlug } = await searchParams;
+  let testModeEligible = false;
+  if (!isStoreEnabled()) {
+    testModeEligible = slug === RAZORPAY_TEST_PRODUCT_SLUG && await isAuthorizedTestBuyer();
+    if (!testModeEligible) return isStoreCatalogEnabled() ? <PurchasesComingSoonState /> : <StoreDisabledState />;
+  }
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   let product = null;
   let productError: unknown = null;
@@ -70,7 +76,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         <div className="mt-6 flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-slate-500"><LockKeyhole size={14} className="text-neon-cyan" /> Verified checkout handoff</div>
         {salesPageUnavailable === 'error' && <StoreDiagnosticState description="The published sales page could not be verified. No checkout order was created." />}
         {salesPageUnavailable === 'missing' && <div className="mt-5 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-8 text-center"><h1 className="font-display text-2xl font-bold text-white">Collection checkout unavailable</h1><p className="mt-3 text-sm leading-relaxed text-slate-400">This sales page is no longer published or this product is no longer part of its collection. You can purchase the product from its direct page if it is still published.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Link href={slug ? `/p/${encodeURIComponent(slug)}` : '/store'} className="tap-target inline-flex items-center justify-center rounded-full bg-neon-gradient px-5 text-sm font-bold text-white">Open direct product</Link><Link href="/store" className="tap-target inline-flex items-center justify-center rounded-full border border-white/15 px-5 text-sm font-semibold text-slate-200">Return to store</Link></div></div>}
-        {salesPageIsValid && (product ? <div className="mt-5"><CheckoutClient product={product} salesPageSlug={salesPageSlug} /></div> : previewProduct ? <div className="mt-5"><CheckoutPreview product={previewProduct} /></div> : productError && !allowPreviewFallback ? <StoreDiagnosticState description={getStoreDataDiagnostic(productError)} /> : <div className="mt-5 rounded-2xl border border-white/10 bg-space-900/80 p-8 text-center"><h1 className="font-display text-2xl font-bold text-white">Product unavailable</h1><p className="mt-3 text-sm text-slate-500">This product is not currently published or the checkout catalog is not connected.</p><Link href="/store" className="tap-target mt-6 inline-flex items-center justify-center rounded-full bg-neon-gradient px-5 text-sm font-bold text-white">Return to store</Link></div>)}
+        {salesPageIsValid && (product ? <div className="mt-5"><CheckoutClient product={product} salesPageSlug={salesPageSlug} apiBase={testModeEligible ? '/api/store/test/checkout' : undefined} analyticsEndpoint={testModeEligible ? null : undefined} /></div> : previewProduct ? <div className="mt-5"><CheckoutPreview product={previewProduct} /></div> : productError && !allowPreviewFallback ? <StoreDiagnosticState description={getStoreDataDiagnostic(productError)} /> : <div className="mt-5 rounded-2xl border border-white/10 bg-space-900/80 p-8 text-center"><h1 className="font-display text-2xl font-bold text-white">Product unavailable</h1><p className="mt-3 text-sm text-slate-500">This product is not currently published or the checkout catalog is not connected.</p><Link href="/store" className="tap-target mt-6 inline-flex items-center justify-center rounded-full bg-neon-gradient px-5 text-sm font-bold text-white">Return to store</Link></div>)}
       </div>
     </section>
   );

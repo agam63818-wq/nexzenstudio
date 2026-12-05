@@ -1,6 +1,6 @@
 # Razorpay Standard Checkout — Test Mode runbook
 
-This release is intentionally Test Mode only. The server rejects `RAZORPAY_MODE=live` before any Razorpay API request, and production checkout remains behind `STORE_ENABLED`.
+This release keeps one customer-facing website at `https://nexzenstudio.vercel.app`. Production catalog/Auth/browser clients continue using the existing Production Supabase project; authorized Test Mode routes on the same deployment use a separate server-only Test Supabase client. The server rejects `RAZORPAY_MODE=live` before any Razorpay API request, and `STORE_ENABLED=false` remains the Production setting.
 
 ## Authorized environment settings
 
@@ -11,46 +11,72 @@ RAZORPAY_MODE=test
 RAZORPAY_KEY_ID=rzp_test_<Razorpay Test Mode key ID>
 RAZORPAY_KEY_SECRET=<paired Test Mode key secret>
 RAZORPAY_WEBHOOK_SECRET=<webhook signing secret configured in Razorpay>
+STORE_TEST_SUPABASE_URL=https://<dedicated-test-project-ref>.supabase.co
+STORE_TEST_SUPABASE_SERVICE_ROLE_KEY=<server-only Test Supabase service-role key>
 STORE_TEST_SUPABASE_PROJECT_REF=<dedicated Test Mode Supabase project ref>
 STORE_PRODUCTION_SUPABASE_PROJECT_REF=<protected Production Supabase project ref>
-STORE_TEST_BUYER_EMAILS=<comma-separated authorized Test Mode buyer emails>
+STORE_TEST_CHECKOUT_ENABLED=false
+STORE_TEST_BUYER_EMAILS=<comma-separated confirmed Production Auth emails>
 ```
 
-The full Store gate also requires the runtime `NEXT_PUBLIC_SUPABASE_URL` to
-resolve to `STORE_TEST_SUPABASE_PROJECT_REF`, that ref to differ from
-`STORE_PRODUCTION_SUPABASE_PROJECT_REF`, and a non-empty Test Mode buyer
-allowlist. `STORE_ENABLED=true` by itself can never activate checkout against
-the protected Production project. This separate-project boundary is what keeps
-Test Mode customers, orders, entitlements, access rows and private assets out
-of the live commerce database; a shared production database is not an
-acceptable staging target.
+Do not replace `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` or
+`SUPABASE_SERVICE_ROLE_KEY` with Test values. The server proves that
+`STORE_TEST_SUPABASE_URL` resolves to `STORE_TEST_SUPABASE_PROJECT_REF`, that
+ref differs from `STORE_PRODUCTION_SUPABASE_PROJECT_REF`, and that the
+Production URL resolves to the configured Production ref. Test requests also
+require a confirmed Production Auth session and a matching allowlist email on
+the server. This separate-project boundary keeps Test customers, orders,
+entitlements, access rows and private assets out of the live commerce
+database; a shared production database is not an acceptable staging target.
 
 Keep these server-only:
 
 - `RAZORPAY_KEY_SECRET`
 - `RAZORPAY_WEBHOOK_SECRET`
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `STORE_TEST_SUPABASE_SERVICE_ROLE_KEY`
 
-`RAZORPAY_KEY_ID` is not stored in the frontend bundle. The server returns the validated Test Mode key ID only as part of the server-created checkout-order response used by Standard Checkout.
+`RAZORPAY_KEY_ID` is returned only as the validated public provider identifier in the server-created checkout-order response; provider secrets and both Supabase service-role keys never reach the browser.
 
-Keep checkout disabled on the protected Production deployment:
+Keep the public catalog and Production checkout boundary configured as:
 
 ```text
 STORE_ENABLED=false
 STORE_CATALOG_ENABLED=true
+STORE_TEST_CHECKOUT_ENABLED=false   # enable only after isolated Test setup/review
 ```
 
-For a dedicated Test Mode deployment only, an authorized operator may set
-`STORE_ENABLED=true` after the separate Test Mode Supabase project, buyer
-allowlist, Store schema, real approved test product and private delivery are
-available. The deployment may use the public site origin only if its runtime
-Supabase project is the separately configured Test Mode project; never point an
-enabled Test Mode deployment at the protected Production project.
+When the owner is ready to run the authorized Test lifecycle on the same
+customer-facing deployment, set only `STORE_TEST_CHECKOUT_ENABLED=true` with
+the separate Test URL/key, allowlist and Test provider settings. Do not set
+`STORE_ENABLED=true` in Production. The legacy Production-bound commerce routes
+remain disabled; the explicit `/api/store/test/*` routes select the Test client.
+
+## Test Supabase setup and private delivery
+
+Before enabling `STORE_TEST_CHECKOUT_ENABLED`, apply Store migrations `0011` through
+`0018` to the dedicated Test project. Migration `0017` creates the
+`store_test_customer_identities` mapping because a Production Auth UUID must not
+be inserted into the Test project's `store_customers.user_id` foreign key.
+Migration `0018` records a matching cancelled checkout attempt. Seed the Test
+catalog with the published `kaggle-free-tpu-setup-guide` at exactly 6000 paise
+INR and a buyer-only file delivery row. Upload the approved guide only through
+the Test admin upload-intent and complete routes:
+
+- `POST /api/admin/store/test/assets/upload-intent`
+- `POST /api/admin/store/test/assets/complete`
+
+The upload routes require Production Auth, confirmed email, Production admin
+membership and Test allowlist membership. They use only the Test service-role
+client, `store-private`, the exact `products/<product-id>/private/` prefix,
+allowed MIME types and the 500 MiB maximum; completion compares Storage MIME
+and byte size before linking the delivery row. The current Production public
+preview row and orphaned root PDF are not adopted.
 
 ## Razorpay dashboard setup
 
 1. Use the Razorpay **Test Mode** key pair matching the `rzp_test_` prefix.
-2. Add the protected test deployment origin plus `/api/webhooks/razorpay` as the webhook URL.
+2. Add the single public origin plus `/api/store/test/webhook/razorpay` as the Test webhook URL; keep `/api/webhooks/razorpay` disabled with the legacy Production Store gate.
 3. Configure the same webhook secret as `RAZORPAY_WEBHOOK_SECRET`.
 4. Enable at least:
    - `payment.captured`
@@ -67,12 +93,12 @@ The webhook handler verifies the HMAC over the untouched request body before par
 With a real authorized admin session and a real approved Test Mode product:
 
 1. Confirm the product has a buyer-only delivery item linked to an existing metadata-matching object in `store-private` before attempting payment. Public preview rows and orphaned objects do not qualify.
-2. Create a server-side order and record the local order ID and Razorpay provider order ID without exposing secrets.
+2. Create a server-side order through `/api/store/test/checkout/create-order` and record the local order ID and Razorpay provider order ID without exposing secrets.
 3. Complete one successful Razorpay Test Mode payment.
-4. Verify the browser callback reaches `/api/store/checkout/verify`, which resolves the original server-created provider order ID, verifies the signature, fetches the provider payment, checks captured status/amount/currency, and settles the local order.
+4. Verify the browser callback reaches `/api/store/test/checkout/verify`, which resolves the original server-created provider order ID in Test Supabase, verifies the signature, fetches the provider payment, checks captured status/amount/currency, and settles Test entitlements.
 5. Confirm exactly one payment row, a paid local order, and entitlements created only after verified capture.
 6. Replay the same captured webhook and confirm it is acknowledged as a duplicate without a second entitlement grant.
-7. Complete one failed Test Mode payment and confirm the local payment/order failure path records no entitlement. A checkout dismissal without a provider payment ID must remain no-access and be reconciled from provider state rather than being trusted as payment success.
+7. Complete one failed Test Mode payment through `/api/store/test/checkout/failed` and confirm the Test payment/order failure path records no entitlement. A checkout dismissal is recorded only by the explicit `/api/store/test/checkout/cancelled` path for a matching Test order; it must remain no-access and never be treated as payment success.
 8. Replay the failed webhook and confirm it is idempotent.
 9. Trigger a Test Mode refund only if the approved staging test requires it, then verify the refund event lifecycle and entitlement state.
 10. Confirm invalid webhook signatures are rejected and do not mutate data.
@@ -115,11 +141,11 @@ This repository contains the provider-backed implementation and local security c
 | Gate | Status | Evidence or blocker |
 |---|---|---|
 | Server-created order, Standard Checkout handoff, signature verification and captured settlement | PASS in source/contracts | `create-order`, `verify`, commerce settlement RPC and focused contract tests are present. |
-| Raw-body webhook HMAC, duplicate events and refund state handling | PASS in source/contracts | `/api/webhooks/razorpay` and the payment/refund RPC contracts are covered locally. |
+| Raw-body webhook HMAC, duplicate events and refund state handling | PASS in source/contracts | `/api/store/test/webhook/razorpay` and the Test payment/refund RPC contracts are covered locally. |
 | Private paid delivery precondition | BLOCKED for the inspected Kaggle product | Checkout now requires buyer-only delivery plus a metadata-matching object in the exact `store-private/products/<product-id>/private/` prefix; the current row is public preview with no object path. |
 | Authorized Razorpay Test Mode success/failure/replay/refund lifecycle | NOT RUN | This agent session has no authorized Test Mode environment settings and no reconciled staging schema/fixtures. |
-| Production checkout | DISABLED | `STORE_ENABLED=false` remains the release default and catalog-only behavior is preserved. The full Store gate also rejects a runtime pointed at the protected Production Supabase project. |
-| Test/live data isolation | BLOCKED until owner provisions the separate Test Mode project | The code fails closed unless `NEXT_PUBLIC_SUPABASE_URL`, `STORE_TEST_SUPABASE_PROJECT_REF` and `STORE_PRODUCTION_SUPABASE_PROJECT_REF` prove a different Test Mode project plus an authorized buyer allowlist. The connected project is the protected Production project, not an approved test target. |
+| Production checkout | DISABLED | `STORE_ENABLED=false` remains the release setting and catalog-only behavior is preserved. The legacy Production-bound Store routes are additionally blocked whenever the explicit Test flag is configured. |
+| Test/live data isolation | BLOCKED until owner provisions the separate Test Mode project | The code fails closed unless `STORE_TEST_SUPABASE_URL`, `STORE_TEST_SUPABASE_SERVICE_ROLE_KEY`, `STORE_TEST_SUPABASE_PROJECT_REF` and `STORE_PRODUCTION_SUPABASE_PROJECT_REF` prove a different Test Mode project while the existing `NEXT_PUBLIC_SUPABASE_*` Production boundary stays unchanged. The connected project is the protected Production project, not an approved Test target. |
 | Live Mode configuration or payment activity | BLOCKED | Live mode is hard-rejected by `src/lib/store/razorpay.ts` in this release; no live keys, webhooks, charges or refunds are permitted. |
 
 Actual Test Mode evidence must be captured in an isolated, protected environment using secure platform settings and test instruments. Never substitute source contracts or a successful build for provider/database evidence.

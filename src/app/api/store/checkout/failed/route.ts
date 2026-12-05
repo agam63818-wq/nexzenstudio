@@ -3,12 +3,14 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchRazorpayPayment, markFailedPayment } from '@/lib/store/commerce';
 import { sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
+import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
+  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   try {
     const body = (await request.json()) as { localOrderId?: string; razorpay_order_id?: string; razorpay_payment_id?: string };
     const localOrderId = String(body.localOrderId ?? '');

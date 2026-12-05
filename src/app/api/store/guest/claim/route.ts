@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { consumeGuestClaim, GUEST_SESSION_COOKIE } from '@/lib/store/guest';
 import { guestSessionTtlSeconds } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
+import { isTestCheckoutConfigured } from '@/lib/store/test-environment';
 
 export const runtime = 'nodejs';
 
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!isStoreEnabled()) return storeDisabledResponse();
+  if (isTestCheckoutConfigured()) return storeDisabledResponse();
   try {
     const contentType = request.headers.get('content-type') ?? '';
     const token = contentType.includes('application/x-www-form-urlencoded')

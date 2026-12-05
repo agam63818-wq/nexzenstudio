@@ -75,10 +75,17 @@ test('catalog-only production access leaves purchase, payment and buyer-delivery
     ...(await filesUnder('src/app/api/store', 'route.ts')),
     'src/app/api/webhooks/razorpay/route.ts',
   ];
-  for (const file of [...new Set(routes)]) {
+  const productionRoutes = routes.filter((file) => !file.includes('/api/store/test/'));
+  for (const file of [...new Set(productionRoutes)]) {
     const text = await source(file);
     assert.match(text, /isStoreEnabled/);
     assert.match(text, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\);/, `${file} must remain blocked in catalog-only mode`);
+  }
+  const testRoutes = routes.filter((file) => file.includes('/api/store/test/'));
+  assert.ok(testRoutes.length > 0, 'explicit Test routes must exist');
+  for (const file of testRoutes) {
+    const text = await source(file);
+    assert.match(text, /isTestCheckoutConfigured|requireTestBuyerOrResponse|requireTestCatalogAdmin/);
   }
 
   const assets = await source('src/app/api/admin/store/assets/route.ts');
@@ -100,10 +107,19 @@ test('every Store API and webhook has a first-line full Store disabled response'
     ...(await filesUnder('src/app/api/store', 'route.ts')),
     'src/app/api/webhooks/razorpay/route.ts',
   ];
-  for (const file of [...new Set(routes)]) {
+  const productionRoutes = routes.filter((file) => !file.includes('/api/store/test/'));
+  for (const file of [...new Set(productionRoutes)]) {
     const text = await source(file);
     assert.match(text, /isStoreEnabled/);
     assert.match(text, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\);/, `${file} must gate before request processing`);
+  }
+  const testRoutes = routes.filter((file) => file.includes('/api/store/test/'));
+  assert.ok(testRoutes.length > 0, 'explicit Test routes must exist');
+  for (const file of testRoutes) {
+    const text = await source(file);
+    assert.match(text, /isTestCheckoutConfigured|requireTestBuyerOrResponse|requireTestCatalogAdmin/, `${file} must use the Test authorization/configuration boundary`);
+    assert.doesNotMatch(text, /from ['\"]@\/lib\/supabase\/admin['\"]/, `${file} must not import the Production admin client`);
+    assert.match(text, /createTestAdminClient|requireTestBuyerOrResponse|testStoreDisabledResponse/, `${file} must use an explicit Test client or Test gate`);
   }
 
   const assets = await source('src/app/api/admin/store/assets/route.ts');

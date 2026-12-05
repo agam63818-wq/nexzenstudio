@@ -485,15 +485,21 @@ Preview fallback does not create orders, call Razorpay, or collect payment data.
 
 ### 8.2 Required for real staging CMS/Store behavior before payment or email
 
-Keep `STORE_ENABLED=false` during schema application, postflight, and integration setup. The next approved release task may set it to `true` only after the runbook checks pass.
+Keep `STORE_ENABLED=false` during schema application, postflight, and integration setup. The same-domain Test lifecycle uses the separate `STORE_TEST_CHECKOUT_ENABLED` flag only after the isolated Test project and runbook checks pass; do not set `STORE_ENABLED=true` in Production.
 
 | Name | Exposure | Purpose and staging rule |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Public URL | Staging Supabase project URL; required by browser/server Supabase clients and the server admin client. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public client key | Staging anon key for browser/session/Auth clients. Never substitute a production project key. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only secret | Required for server Store queries, server actions, protected downloads, and server-only RPCs. Never expose to browser code, logs, or client bundles. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Public URL | Existing Production Supabase project URL for the public catalog, Production Auth session and browser/server Production clients. Do not replace it with Test. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public client key | Existing Production anon key for browser/session/Auth clients; never substitute the Test service-role key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only secret | Required only for Production-bound server catalog/legacy Store operations. Never expose to browser code, logs, or client bundles. |
+| `STORE_TEST_SUPABASE_URL` | Server-only URL/config | Dedicated Test Supabase project URL; never replace the Production `NEXT_PUBLIC_SUPABASE_URL`. |
+| `STORE_TEST_SUPABASE_SERVICE_ROLE_KEY` | Server-only secret | Dedicated Test service-role key for explicit Test commerce, Storage and RPC routes; never expose to browser code, logs, or client bundles. |
+| `STORE_TEST_SUPABASE_PROJECT_REF` | Server config | Must match the project ref parsed from `STORE_TEST_SUPABASE_URL` and differ from the configured Production ref. |
+| `STORE_PRODUCTION_SUPABASE_PROJECT_REF` | Server config | Must match the existing Production `NEXT_PUBLIC_SUPABASE_URL` project ref. |
+| `STORE_TEST_CHECKOUT_ENABLED` | Server config | `false` until isolated Test setup/review; controls only explicit same-domain Test routes. |
+| `STORE_TEST_BUYER_EMAILS` | Server-only allowlist | Confirmed Production Auth emails authorized for Test requests; rechecked server-side on every user-facing Test request. |
 | `NEXT_PUBLIC_SITE_URL` | Public origin/config | Exact staging/Preview origin used for canonical links and guest-claim URLs. |
-| `STORE_ENABLED` | Server config | `false` by default and throughout staging migration/postflight; set `true` only after the separately approved release sequence passes. |
+| `STORE_ENABLED` | Server config | Keep `false` in Production; the explicit Test routes do not use this legacy Production-bound gate. |
 | `STORE_PRIVATE_BUCKET` | Server config | Set exactly to `store-private`; the implemented upload, checkout and download boundaries reject alternate or public buckets. |
 | `STORE_GUEST_CLAIM_PEPPER` | Server-only secret | Required for guest-token/session HMACs; source rejects missing values or values shorter than 32 characters. Use a unique staging value. |
 | `STORE_GUEST_CLAIM_TTL_SECONDS` | Server config | Guest claim token TTL; source accepts 60–3600 seconds. Set explicitly for deterministic staging tests, e.g. the checked-in default range, without copying a secret. |

@@ -8,13 +8,24 @@ export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog 
 export const STORE_CATALOG_ADMIN_DISABLED_MESSAGE = 'Digital Store catalog administration is not enabled in this environment.';
 
 /**
- * Full Store access includes checkout, payments, entitlements, downloads and
- * admin operations. This release is Test Mode-only, so the explicit feature
- * flag is also subject to the separate-database isolation guard. A copied
- * `STORE_ENABLED=true` cannot turn checkout on against the production project.
+ * Legacy full-Store routes stay fail-closed. Test Mode uses explicit dual-
+ * backend routes below, so a copied `STORE_ENABLED=true` can never make a
+ * Production-bound commerce route process an isolated Test transaction.
  */
 export function isStoreEnabled() {
-  return process.env.STORE_ENABLED === 'true' && isIsolatedRazorpayTestEnvironment();
+  const legacyFullStoreEnabled = process.env.STORE_ENABLED === 'true' && isIsolatedRazorpayTestEnvironment();
+  // Once the dual-backend flag is on, the legacy routes must never fall back
+  // to their Production-bound admin client. Test traffic uses explicit routes.
+  return legacyFullStoreEnabled && process.env.STORE_TEST_CHECKOUT_ENABLED !== 'true';
+}
+
+/**
+ * Same-domain Test Mode is deliberately independent of STORE_ENABLED. The
+ * Production deployment keeps STORE_ENABLED=false; only the explicit Test
+ * routes can use the isolated Test Supabase client.
+ */
+export function isTestStoreEnabled() {
+  return process.env.STORE_TEST_CHECKOUT_ENABLED === 'true' && isIsolatedRazorpayTestEnvironment();
 }
 
 /**
