@@ -21,6 +21,19 @@ export function getRazorpayMode(): RazorpayMode {
   return 'test';
 }
 
+export function getRazorpayConfigDiagnostics() {
+  const configuredMode = process.env.RAZORPAY_MODE?.trim().toLowerCase() || null;
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+  return {
+    configuredMode,
+    keyIdPresent: Boolean(keyId),
+    keyIdPrefix: keyId ? keyId.slice(0, 8) : null,
+    keySecretPresent: Boolean(keySecret),
+    keySecretLength: keySecret.length,
+  };
+}
+
 export function getRazorpayConfig() {
   const mode = getRazorpayMode();
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();

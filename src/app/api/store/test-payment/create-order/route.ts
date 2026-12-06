@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createTestPaymentOrder } from '@/lib/store/test-payment';
 import { isTestPaymentConfigurationReady } from '@/lib/store/test-environment';
 import { consumeTestPaymentRateLimit } from '@/lib/store/test-rate-limit';
+import { getRazorpayConfigDiagnostics } from '@/lib/store/razorpay';
 
 export const runtime = 'nodejs';
 
@@ -14,7 +15,10 @@ export async function POST(request: Request) {
     const result = await createTestPaymentOrder();
     return NextResponse.json(result, { status: 201, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    console.error('Razorpay Test order creation failed:', error);
+    console.error('Razorpay Test order creation failed:', {
+      message: error instanceof Error ? error.message : String(error),
+      razorpayConfig: getRazorpayConfigDiagnostics(),
+    });
     const message = error instanceof Error && /approved|unavailable|price changed|rate limiter/i.test(error.message)
       ? error.message
       : 'Unable to create a Razorpay Test order right now.';

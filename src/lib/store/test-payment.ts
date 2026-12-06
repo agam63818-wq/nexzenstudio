@@ -29,6 +29,26 @@ type RazorpayPayment = {
   status: string;
 };
 
+type RazorpayProviderError = {
+  code?: string;
+  description?: string;
+  field?: string;
+  source?: string;
+  step?: string;
+  reason?: string;
+};
+
+class RazorpayRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'RazorpayRequestError';
+  }
+}
+
 function signingSecret() {
   const secret = process.env.STORE_TEST_CHECKOUT_SIGNING_SECRET;
   if (!secret || secret.length < 32) {
@@ -44,19 +64,48 @@ export function isTestPaymentEnabled() {
 
 async function razorpayRequest<T>(path: string, init: RequestInit = {}) {
   const { keyId, keySecret } = getRazorpayConfig();
-  const response = await fetch(`${RAZORPAY_API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
-      'Content-Type': 'application/json',
-      ...(init.headers ?? {}),
-    },
-    cache: 'no-store',
-  });
-  const body = await response.json().catch(() => null) as T | { error?: { description?: string } } | null;
+  let response: Response;
+  try {
+    response = await fetch(`${RAZORPAY_API}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
+        'Content-Type': 'application/json',
+        ...(init.headers ?? {}),
+      },
+      cache: 'no-store',
+    });
+  } catch (error) {
+    console.error('Razorpay Test API request failed before receiving a response:', {
+      path,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw new Error('Razorpay Test API request failed before receiving a response.');
+  }
+
+  const body = await response.json().catch(() => null) as T | { error?: RazorpayProviderError } | null;
   if (!response.ok) {
-    const description = body && typeof body === 'object' && 'error' in body ? body.error?.description : undefined;
-    throw new Error(description || `Razorpay request failed with ${response.status}.`);
+    const providerError = body && typeof body === 'object' && 'error' in body && body.error && typeof body.error === 'object'
+      ? body.error
+      : undefined;
+    const diagnostic: RazorpayProviderError = {
+      code: typeof providerError?.code === 'string' ? providerError.code : undefined,
+      description: typeof providerError?.description === 'string' ? providerError.description : undefined,
+      field: typeof providerError?.field === 'string' ? providerError.field : undefined,
+      source: typeof providerError?.source === 'string' ? providerError.source : undefined,
+      step: typeof providerError?.step === 'string' ? providerError.step : undefined,
+      reason: typeof providerError?.reason === 'string' ? providerError.reason : undefined,
+    };
+    console.error('Razorpay Test API request was rejected:', {
+      path,
+      status: response.status,
+      ...diagnostic,
+    });
+    throw new RazorpayRequestError(
+      diagnostic.description || `Razorpay request failed with ${response.status}.`,
+      response.status,
+      diagnostic.code,
+    );
   }
   return body as T;
 }
