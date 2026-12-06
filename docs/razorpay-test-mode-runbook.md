@@ -105,6 +105,39 @@ There is intentionally no delivery step after verification. Success says only th
 the Razorpay Test payment was verified. It does not grant library access or enable a
 PDF download.
 
+## Webhook architecture
+
+The payment-only Test flow does **not** depend on a Razorpay webhook. It verifies the
+browser callback by recomputing the payment signature, then fetches the provider
+order and payment server-side. No webhook event is allowed to grant access in this
+flow.
+
+The existing full-commerce webhook route is:
+
+```text
+https://nexzenstudio.vercel.app/api/webhooks/razorpay
+```
+
+It reads the raw request body, validates `x-razorpay-signature` with the
+server-only `RAZORPAY_WEBHOOK_SECRET`, derives an event ID from
+`x-razorpay-event-id` or the body hash, and delegates duplicate protection to the
+Production commerce RPCs. It handles these events:
+
+```text
+payment.failed
+payment.captured
+refund.created
+refund.processed
+refund.failed
+```
+
+That route is intentionally disabled while `STORE_ENABLED=false` and Razorpay is
+hard-pinned to Test Mode. Do not configure it as a Test webhook for this
+payment-only release: enabling it would route events into the full commerce
+settlement/refund code, which is outside this release and could create Production
+commerce state. No Test webhook URL or Test webhook events are required for the
+current verification flow.
+
 ## Failed and cancelled attempts
 
 - Razorpay's `payment.failed` callback is sent to the server-only failed-payment
