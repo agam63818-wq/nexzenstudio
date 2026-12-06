@@ -3,16 +3,12 @@ export interface NavLink {
   href: string;
 }
 
+/** Primary public navigation: header and mobile menu. */
 export const NAV_LINKS: NavLink[] = [
   { label: 'Home', href: '/' },
   { label: 'Store', href: '/store' },
-  { label: 'Prompts', href: '/prompts' },
-  { label: 'APKs', href: '/apks' },
-  { label: 'Games', href: '/games' },
-  { label: 'Tools', href: '/tools' },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Gallery', href: '/gallery' },
+  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export const COMPANY_LINKS: NavLink[] = [
@@ -27,26 +23,21 @@ export const LEGAL_LINKS: NavLink[] = [
   { label: 'Delivery Policy', href: '/delivery-policy' },
 ];
 
-export const EXPLORE_LINKS: NavLink[] = [
-  { label: 'Digital Store', href: '/store' },
-  { label: 'Prompts', href: '/prompts' },
-  { label: 'Image Prompts', href: '/images' },
-  { label: 'Video Prompts', href: '/videos' },
-  { label: 'APKs', href: '/apks' },
-  { label: 'Games', href: '/games' },
-  { label: 'Tools', href: '/tools' },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Gallery', href: '/gallery' },
-];
+export const SHOP_LINKS: NavLink[] = [{ label: 'Digital Store', href: '/store' }];
 
-export const PUBLIC_INFORMATION_LINKS: NavLink[] = [
-  ...COMPANY_LINKS,
-  ...LEGAL_LINKS,
-];
+export const PUBLIC_INFORMATION_LINKS: NavLink[] = [...COMPANY_LINKS, ...LEGAL_LINKS];
 
-// Only verified profiles belong here. Unknown social URLs must not be shown
-// as clickable '#' placeholders in a customer-facing footer.
-export const SOCIALS = [
-  { label: 'Instagram', href: 'https://instagram.com/agam.nexgen.ai', icon: 'instagram' },
-] as const;
+/**
+ * Sections that used to be public and are now retired. They are answered with
+ * HTTP 410 Gone by src/proxy.ts. Database rows behind them are NOT touched.
+ * `/images` and `/videos` match the exact path only because /images/* also
+ * serves static files from public/images.
+ */
+export const RETIRED_PATH_PREFIXES = ['/prompts', '/apks', '/games', '/tools', '/resources', '/blog', '/gallery'] as const;
+export const RETIRED_EXACT_PATHS = ['/images', '/videos', '/rss.xml'] as const;
+
+export function isRetiredPath(pathname: string) {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if ((RETIRED_EXACT_PATHS as readonly string[]).includes(path)) return true;
+  return RETIRED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}

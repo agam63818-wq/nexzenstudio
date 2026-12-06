@@ -8,7 +8,7 @@ import { formatINR } from '@/lib/store/mock-data';
 
 const STATUS_BY_SLUG: Record<string, 'published' | 'draft' | 'archived'> = {
   'creator-command-center': 'published',
-  'prompt-architecture-pack': 'published',
+  'research-workflow-pack': 'published',
   'neon-launch-assets': 'draft',
   'short-form-story-engine': 'archived',
 };

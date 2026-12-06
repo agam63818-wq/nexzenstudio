@@ -11,13 +11,14 @@ export function StoreHeader({ compact = false, purchasesEnabled = true, testChec
       <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-neon-purple/25 bg-neon-purple/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-neon-purple">
-            <Sparkles size={12} /> NexZen Digital Store
+            <Sparkles size={12} /> NexZen Studio
           </div>
-          <h1 className={`mt-5 max-w-3xl font-display font-black leading-[0.98] tracking-[-0.04em] text-white ${compact ? 'text-3xl sm:text-4xl' : 'text-5xl sm:text-6xl lg:text-7xl'}`}>
-            Build faster. <span className="text-gradient">Ship better.</span>
-          </h1>
-          <p className={`mt-5 max-w-2xl leading-relaxed text-slate-400 ${compact ? 'text-sm' : 'text-base sm:text-lg'}`}>
-            Focused digital tools for creators who want fewer tabs, clearer systems and more finished work. Explore the library, choose your next unlock and keep moving.
+          {(() => {
+            const Heading = compact ? 'p' : 'h1';
+            return <Heading className={`mt-5 max-w-3xl font-display font-black leading-[0.98] tracking-[-0.04em] text-white ${compact ? 'text-3xl sm:text-4xl' : 'text-4xl sm:text-5xl lg:text-6xl'}`}>Digital Store</Heading>;
+          })()}
+          <p className={`mt-5 max-w-2xl leading-relaxed text-slate-300 ${compact ? 'text-sm' : 'text-base sm:text-lg'}`}>
+            Practical digital guides and downloadable learning resources. Every product page lists what is included, the file format and the price in INR before you pay.
           </p>
         </div>
 
@@ -34,15 +35,15 @@ export function StoreHeader({ compact = false, purchasesEnabled = true, testChec
       {!compact && (
         <div className="relative z-10 mt-10 grid gap-3 border-t border-white/10 pt-5 sm:grid-cols-3">
           {[
-            ['01', 'Curated tools', 'Small library, high signal'],
-            ['02', 'Instant direction', 'Guides built to be used'],
-            ['03', 'Creator-first', 'Made for the work ahead'],
+            ['01', 'Curated resources', 'A small, carefully chosen library'],
+            ['02', 'Instant digital delivery', 'Files open in My Library after payment'],
+            ['03', 'Secure Razorpay checkout', 'Payments are processed by Razorpay'],
           ].map(([number, title, description]) => (
             <div key={number} className="flex items-start gap-3 rounded-2xl border border-white/10 bg-black/10 p-3.5">
               <span className="font-mono text-xs text-neon-cyan">{number}</span>
               <div>
                 <p className="text-sm font-semibold text-white">{title}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+                <p className="mt-0.5 text-xs text-slate-300">{description}</p>
               </div>
             </div>
           ))}

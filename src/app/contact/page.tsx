@@ -6,11 +6,13 @@ import { getPublicSiteSettings } from '@/lib/public-settings';
 
 export const metadata: Metadata = publicPageMetadata({
   title: 'Contact NexZen Studio',
-  description: 'Find the right support path for NexZen Studio order, download, billing and refund questions.',
+  description: 'Contact NexZen Studio support by email for questions about a digital product, payment, download access or a refund request.',
   path: '/contact',
 });
 
 export const dynamic = 'force-dynamic';
+
+// TODO(owner): confirm the support email, and add a phone/WhatsApp number and business address here only if you want them published.
 
 export default async function ContactPage() {
   const settings = await getPublicSiteSettings();
@@ -20,7 +22,7 @@ export default async function ContactPage() {
       badge="Customer support"
       title="Contact NexZen Studio"
       gradientTitle="Contact"
-      description="Use this page to prepare the information needed for an order, delivery, billing or refund question."
+      description="Email us about an order, delivery, billing or refund question. This page lists what to include so we can help quickly."
     >
       <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
         <InfoSection eyebrow="Before you contact us" title="Give support enough context to help.">
@@ -28,7 +30,7 @@ export default async function ContactPage() {
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <InfoCard title="Order or billing" tone="violet"><CreditCard size={16} className="mb-3 text-neon-purple" aria-hidden="true" />Ask about a payment attempt, duplicate debit, order status or receipt.</InfoCard>
             <InfoCard title="Download access" tone="cyan"><Download size={16} className="mb-3 text-neon-cyan" aria-hidden="true" />Share the product name and explain whether your verified library or download link is unavailable.</InfoCard>
-            <InfoCard title="Refund request" tone="gold"><ClipboardCheck size={16} className="mb-3 text-neon-gold" aria-hidden="true" />Include the order ID, purchase email and the reason for the request. The proposed 7-day conditional terms remain pending merchant/account-holder and legal review.</InfoCard>
+            <InfoCard title="Refund request" tone="gold"><ClipboardCheck size={16} className="mb-3 text-neon-gold" aria-hidden="true" />Include the order ID, purchase email and the reason for the request. See the Refund Policy for the current terms.</InfoCard>
             <InfoCard title="General question" tone="violet"><HelpCircle size={16} className="mb-3 text-neon-purple" aria-hidden="true" />Describe the page or product and what you expected to happen.</InfoCard>
           </div>
         </InfoSection>
@@ -47,9 +49,9 @@ export default async function ContactPage() {
         </div>
       </div>
 
-      <section className="mt-6 flex items-start gap-3 rounded-[1.75rem] border border-white/10 bg-white/[0.025] p-6 text-sm leading-relaxed text-slate-500 sm:p-8">
+      <section className="mt-6 flex items-start gap-3 rounded-[1.75rem] border border-white/10 bg-white/[0.025] p-6 text-sm leading-relaxed text-slate-300 sm:p-8">
         <MessageCircle size={19} className="mt-0.5 shrink-0 text-neon-cyan" aria-hidden="true" />
-        <p>No contact form is displayed because the current project does not contain a secure support-submission backend. A form that silently discards messages would be misleading.</p>
+        <p>Support is handled by email. Please write to the address shown on this page.</p>
       </section>
     </PublicPageShell>
   );

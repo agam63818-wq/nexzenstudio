@@ -3,6 +3,7 @@ import { PublicPageShell, BulletList, InfoCard, InfoSection, OwnerReviewNotice, 
 import { publicPageMetadata } from '@/lib/public-metadata';
 import { getPublicSiteSettings } from '@/lib/public-settings';
 
+// TODO(owner): confirm business/legal name, jurisdiction and final policy terms before relying on this page for live payments.
 export const metadata = publicPageMetadata({
   title: 'Digital Delivery Policy',
   description: 'How NexZen Studio digital products are formatted, delivered, protected and supported when Store access is enabled.',
@@ -51,7 +52,7 @@ export default async function DeliveryPolicyPage() {
         <div className="space-y-6">
           <InfoSection eyebrow="Delivery failures" title="What support needs.">
             <p>For an inaccessible, incorrect or missing delivery, provide the product title, purchase email, order ID if available and the non-sensitive error shown by the site. Support should first verify the order, entitlement and delivery record before discussing a refund.</p>
-            <div className="mt-5 flex items-start gap-3 rounded-xl border border-white/10 bg-black/10 p-4 text-sm text-slate-500"><Wrench size={17} className="mt-0.5 shrink-0 text-neon-cyan" aria-hidden="true" /><p>The current project has no secure contact-form submission backend, so it does not display a form that could silently lose your message.</p></div>
+            <div className="mt-5 flex items-start gap-3 rounded-xl border border-white/10 bg-black/10 p-4 text-sm text-slate-300"><Wrench size={17} className="mt-0.5 shrink-0 text-neon-cyan" aria-hidden="true" /><p>The current project has no secure contact-form submission backend, so it does not display a form that could silently lose your message.</p></div>
           </InfoSection>
           <SupportCallout supportEmail={settings.supportEmail} />
         </div>

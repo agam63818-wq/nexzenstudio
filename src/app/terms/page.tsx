@@ -2,6 +2,7 @@ import { PublicPageShell, BulletList, InfoSection, OwnerReviewNotice, PolicyLink
 import { publicPageMetadata } from '@/lib/public-metadata';
 import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
+// TODO(owner): confirm business/legal name, jurisdiction and final policy terms before relying on this page for live payments.
 export const metadata = publicPageMetadata({
   title: 'Terms & Conditions',
   description: 'Website, Digital Store, digital-product access and customer-use terms for NexZen Studio.',
@@ -20,7 +21,7 @@ export default function TermsPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <InfoSection eyebrow="1 · Website use" title="Use the site responsibly.">
           <p>By using this website, you agree to use its pages, public resources and Store interfaces lawfully and without attempting to disrupt, probe or bypass access controls.</p>
-          <p>Some areas are public browsing surfaces. Admin tools, buyer libraries, signed delivery links and payment endpoints are protected areas and are not intended for unauthorised access.</p>
+          <p>Some areas are public browsing surfaces. Administration areas, buyer libraries, signed delivery links and payment endpoints are protected areas and are not intended for unauthorised access.</p>
         </InfoSection>
         <InfoSection eyebrow="2 · Digital products" title="Read the product record before relying on it.">
           <p>Digital products are supplied as described on their current product page. The page should identify the title, scope, format, price, currency and delivery method. A product may be a PDF, another file type, structured content or a protected link.</p>

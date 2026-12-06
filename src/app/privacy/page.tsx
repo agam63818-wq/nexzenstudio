@@ -2,6 +2,7 @@ import { PublicPageShell, BulletList, InfoSection, OwnerReviewNotice, SecurityNo
 import { publicPageMetadata } from '@/lib/public-metadata';
 import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
+// TODO(owner): confirm business/legal name, jurisdiction and final policy terms before relying on this page for live payments.
 export const metadata = publicPageMetadata({
   title: 'Privacy Policy',
   description: 'How NexZen Studio handles account, order, delivery and privacy-related information in the current implementation.',
