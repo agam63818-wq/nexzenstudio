@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ClipboardCheck, CreditCard, Download, HelpCircle, MessageCircle } from 'lucide-react';
-import { PublicPageShell, BulletList, InfoCard, InfoSection, OwnerReviewNotice, SupportCallout } from '@/components/public/public-page';
+import { PublicPageShell, BulletList, InfoCard, InfoSection, OwnerInformationChecklist, OwnerReviewNotice, SupportCallout } from '@/components/public/public-page';
 import { publicPageMetadata } from '@/lib/public-metadata';
 import { getPublicSiteSettings } from '@/lib/public-settings';
 
@@ -36,6 +36,7 @@ export default async function ContactPage() {
         <div className="space-y-6">
           <SupportCallout supportEmail={settings.supportEmail} />
           {!settings.supportEmail && <OwnerReviewNotice title="A verified support address is missing" />}
+          <OwnerInformationChecklist />
           <InfoSection eyebrow="Support scope" title="What this channel is for.">
             <BulletList items={[
               'Product descriptions, formats and digital delivery questions.',

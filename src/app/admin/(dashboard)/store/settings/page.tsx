@@ -4,7 +4,7 @@ import { StoreModuleShell } from '@/components/admin/store/store-module-shell';
 import { requireStoreAdmin } from '@/lib/store/admin';
 import { StoreSettingsForm } from '@/components/admin/store/store-settings-form';
 import { getRazorpayMode, isRazorpayConfigValid } from '@/lib/store/razorpay';
-import { OFFICIAL_SUPPORT_EMAIL, PROPOSED_REFUND_POLICY_TEXT } from '@/lib/public-policy-copy';
+import { PROPOSED_REFUND_POLICY_TEXT } from '@/lib/public-policy-copy';
 import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
@@ -12,7 +12,7 @@ import { isStoreEnabled } from '@/lib/store/feature';
 export const metadata: Metadata = { title: 'Store Settings', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_SETTINGS = { store_name: 'NexZen Studio', support_email: OFFICIAL_SUPPORT_EMAIL, canonical_url: '', refund_policy: PROPOSED_REFUND_POLICY_TEXT, checkout_note: '' };
+const DEFAULT_SETTINGS = { store_name: 'NexZen Studio', support_email: '', canonical_url: '', refund_policy: PROPOSED_REFUND_POLICY_TEXT, checkout_note: '' };
 
 async function getSettings() {
   try {

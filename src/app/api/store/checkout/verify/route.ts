@@ -3,7 +3,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchRazorpayPayment, getRazorpayConfig, settleCapturedPayment } from '@/lib/store/commerce';
 import { hmacSha256Hex, safeEqualHex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export const runtime = 'nodejs';
 
@@ -67,6 +66,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, localOrderId: result.orderId, duplicate: result.duplicate });
   } catch (error) {
     console.error('Razorpay payment verification failed:', error);
-    return NextResponse.json({ error: `Payment verification failed. Please contact ${OFFICIAL_SUPPORT_EMAIL} if money was deducted.` }, { status: 400 });
+    return NextResponse.json({ error: 'Payment verification failed. If money was deducted, use the verified support channel listed on the Contact page.' }, { status: 400 });
   }
 }

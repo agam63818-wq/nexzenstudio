@@ -1,6 +1,5 @@
 import { PublicPageShell, BulletList, InfoSection, OwnerReviewNotice, PolicyLinkRow, SecurityNote } from '@/components/public/public-page';
 import { publicPageMetadata } from '@/lib/public-metadata';
-import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export const metadata = publicPageMetadata({
   title: 'Terms & Conditions',
@@ -51,8 +50,8 @@ export default function TermsPage() {
           <p>We may correct descriptions, update resources, archive products or change the Store architecture. Changes should not be used to remove rights that cannot lawfully be excluded.</p>
         </InfoSection>
         <InfoSection eyebrow="8 · Support and disputes" title="Owner details are still required.">
-          <p>Support should be contacted at <a className="text-neon-cyan underline underline-offset-4" href={`mailto:${OFFICIAL_SUPPORT_EMAIL}`}>{OFFICIAL_SUPPORT_EMAIL}</a> or through the guidance on the <a className="text-neon-cyan underline underline-offset-4" href="/contact">Contact page</a>. The address was supplied for this release; mailbox ownership and any response-time commitment still require confirmation.</p>
-          <p>The legal merchant name, business address, applicable law and jurisdiction have not been provided. No jurisdiction is stated here until the owner supplies and approves those details.</p>
+          <p>Support should be requested through the verified channel published on the <a className="text-neon-cyan underline underline-offset-4" href="/contact">Contact page</a>. The current settings record does not contain a public mailbox, and no response-time commitment is stated.</p>
+          <p>The legal merchant name, business address, GST status, applicable law and jurisdiction have not been provided. No jurisdiction is stated here until the owner supplies and approves those details.</p>
         </InfoSection>
       </div>
       <div className="mt-6"><SecurityNote>These terms are written from the current implementation and are not a substitute for legal advice. The owner should obtain appropriate legal review before enabling live commerce.</SecurityNote></div>

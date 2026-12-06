@@ -3,21 +3,20 @@ export interface NavLink {
   href: string;
 }
 
+/**
+ * The customer-facing navigation is intentionally small: NexZen Studio is a
+ * digital-products storefront, not a directory of unrelated content.
+ */
 export const NAV_LINKS: NavLink[] = [
   { label: 'Home', href: '/' },
   { label: 'Store', href: '/store' },
-  { label: 'Prompts', href: '/prompts' },
-  { label: 'APKs', href: '/apks' },
-  { label: 'Games', href: '/games' },
-  { label: 'Tools', href: '/tools' },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Gallery', href: '/gallery' },
+  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export const COMPANY_LINKS: NavLink[] = [
-  { label: 'About Us', href: '/about' },
-  { label: 'Contact Us', href: '/contact' },
+  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export const LEGAL_LINKS: NavLink[] = [
@@ -27,17 +26,9 @@ export const LEGAL_LINKS: NavLink[] = [
   { label: 'Delivery Policy', href: '/delivery-policy' },
 ];
 
+/** Store-only footer discovery links. Legacy CMS routes are not advertised. */
 export const EXPLORE_LINKS: NavLink[] = [
   { label: 'Digital Store', href: '/store' },
-  { label: 'Prompts', href: '/prompts' },
-  { label: 'Image Prompts', href: '/images' },
-  { label: 'Video Prompts', href: '/videos' },
-  { label: 'APKs', href: '/apks' },
-  { label: 'Games', href: '/games' },
-  { label: 'Tools', href: '/tools' },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Gallery', href: '/gallery' },
 ];
 
 export const PUBLIC_INFORMATION_LINKS: NavLink[] = [
@@ -45,8 +36,8 @@ export const PUBLIC_INFORMATION_LINKS: NavLink[] = [
   ...LEGAL_LINKS,
 ];
 
-// Only verified profiles belong here. Unknown social URLs must not be shown
-// as clickable '#' placeholders in a customer-facing footer.
+// Only a verified profile belongs here. Unknown social URLs must not be shown
+// as clickable placeholders in a customer-facing footer.
 export const SOCIALS = [
   { label: 'Instagram', href: 'https://instagram.com/agam.nexgen.ai', icon: 'instagram' },
 ] as const;

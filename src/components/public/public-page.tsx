@@ -95,8 +95,23 @@ export function SupportCallout({ supportEmail }: { supportEmail: string | null }
           <a className="font-semibold text-white underline decoration-neon-cyan/50 underline-offset-4 hover:text-neon-cyan" href={`mailto:${supportEmail}`}>{supportEmail}</a>
         </p>
       ) : (
-        <p>No verified public support email is configured in the current Store settings. The owner must add one before live customer support or Razorpay review.</p>
+        <p>No verified public support email is configured in the current Store settings. The owner must add and verify one before live customer support or payment review.</p>
       )}
+    </InfoCard>
+  );
+}
+
+export function OwnerInformationChecklist() {
+  return (
+    <InfoCard title="Owner information checklist" tone="gold">
+      <ul className="space-y-2 text-sm leading-relaxed text-slate-400">
+        <li>• Verify the customer support email and the person or team monitoring it.</li>
+        <li>• Supply the legal merchant or owner name and the business or correspondence address.</li>
+        <li>• Confirm phone or other support channels, if they will be offered.</li>
+        <li>• Confirm GST registration details or state that GST is not being represented.</li>
+        <li>• Approve the final refund, cancellation, delivery and applicable-law terms.</li>
+        <li>• Confirm the canonical domain and any required consumer disclosures before live commerce.</li>
+      </ul>
     </InfoCard>
   );
 }

@@ -8,7 +8,10 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/admin', '/api', '/auth', '/checkout', '/my-purchases', ...storePaths],
+      // Private surfaces are not an indexable customer experience. Legacy CMS
+      // paths return 404 so crawlers can remove them rather than being blocked
+      // from seeing their retirement status.
+      disallow: ['/admin', '/api', '/auth', '/checkout', '/my-purchases', '/search', ...storePaths],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

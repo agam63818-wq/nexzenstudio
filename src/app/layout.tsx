@@ -10,42 +10,49 @@ import {
 import { absoluteSiteUrl } from '@/lib/public-metadata';
 import { SITE_URL } from '@/lib/utils';
 
+const SITE_DESCRIPTION = 'NexZen Studio is a focused storefront for clearly described digital products, INR pricing and delivery details.';
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  alternates: { canonical: SITE_URL, types: { 'application/rss+xml': `${SITE_URL}/rss.xml` } },
+  alternates: { canonical: SITE_URL },
   title: {
-    default: 'NexZen Studio — Build. Create. Inspire.',
+    default: 'NexZen Studio | Digital Products',
     template: '%s | NexZen Studio',
   },
-  description:
-    'AI prompts, image & video prompts, APKs, games, tools, resources and blogs by @agam.nexgen.ai. Build. Create. Inspire.',
-  keywords: ['AI prompts', 'ChatGPT', 'Midjourney', 'APK', 'games', 'AI tools', 'NexZen Studio'],
+  description: SITE_DESCRIPTION,
   openGraph: {
-    title: 'NexZen Studio — Build. Create. Inspire.',
-    description: 'AI prompts, games, APKs, tools & resources for creators.',
+    title: 'NexZen Studio | Digital Products',
+    description: SITE_DESCRIPTION,
     url: SITE_URL,
     siteName: 'NexZen Studio',
     type: 'website',
-    images: [{ url: absoluteSiteUrl('/opengraph-image'), width: 1200, height: 630, alt: 'NexZen Studio' }],
+    images: [{ url: absoluteSiteUrl('/opengraph-image'), width: 1200, height: 630, alt: 'NexZen Studio digital products' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'NexZen Studio — Build. Create. Inspire.',
-    description: 'AI prompts, games, APKs, tools & resources for creators.',
+    title: 'NexZen Studio | Digital Products',
+    description: SITE_DESCRIPTION,
     images: [absoluteSiteUrl('/opengraph-image')],
   },
 };
 
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: 'NexZen Studio',
-  url: SITE_URL,
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: `${SITE_URL}/search?q={search_term_string}`,
-    'query-input': 'required name=search_term_string',
-  },
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'NexZen Studio',
+      url: SITE_URL,
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      name: 'NexZen Studio',
+      url: SITE_URL,
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

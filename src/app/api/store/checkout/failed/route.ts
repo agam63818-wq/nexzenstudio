@@ -3,7 +3,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchRazorpayPayment, markFailedPayment } from '@/lib/store/commerce';
 import { sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
-import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 export const runtime = 'nodejs';
 
@@ -37,6 +36,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, duplicate: result.duplicate });
   } catch (error) {
     console.warn('Client-reported failed payment was not recorded:', error);
-    return NextResponse.json({ error: `Failed payment will be reconciled from the provider webhook. Contact ${OFFICIAL_SUPPORT_EMAIL} if money was deducted.` }, { status: 202 });
+    return NextResponse.json({ error: 'Failed payment will be reconciled from the provider webhook. If money was deducted, use the verified support channel listed on the Contact page.' }, { status: 202 });
   }
 }

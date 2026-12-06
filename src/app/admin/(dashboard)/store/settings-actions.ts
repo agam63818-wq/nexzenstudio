@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireStoreAdmin, errorMessage, formString } from '@/lib/store/admin';
 import { isValidEmail } from '@/lib/store/security';
-import { OFFICIAL_SUPPORT_EMAIL, PROPOSED_REFUND_POLICY_TEXT } from '@/lib/public-policy-copy';
+import { PROPOSED_REFUND_POLICY_TEXT } from '@/lib/public-policy-copy';
 
 export type SettingsActionResult = { ok: boolean; message: string };
 
@@ -16,7 +16,7 @@ export async function saveStoreSettings(formData: FormData): Promise<SettingsAct
   try {
     const { user, adminClient: admin } = await requireStoreAdmin();
     const storeName = formString(formData, 'store_name').trim();
-    const supportEmail = formString(formData, 'support_email').trim().toLowerCase() || OFFICIAL_SUPPORT_EMAIL;
+    const supportEmail = formString(formData, 'support_email').trim().toLowerCase();
     const canonicalUrl = formString(formData, 'canonical_url').trim();
     const refundPolicy = formString(formData, 'refund_policy').trim() || PROPOSED_REFUND_POLICY_TEXT;
     const checkoutNote = formString(formData, 'checkout_note').trim();

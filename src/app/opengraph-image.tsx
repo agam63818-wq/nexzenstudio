@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 
 export const runtime = 'edge';
-export const alt = 'NexZen Studio';
+export const alt = 'NexZen Studio digital products';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -24,9 +24,8 @@ export default function OgImage() {
         }}
       >
         <div style={{ display: 'flex', gap: 16 }}>
-          <span>Build.</span>
-          <span>Create.</span>
-          <span style={{ background: 'linear-gradient(135deg,#3b82f6,#8b5cf6,#d946ef)', backgroundClip: 'text', color: 'transparent' }}>Inspire.</span>
+          <span>Digital</span>
+          <span style={{ background: 'linear-gradient(135deg,#3b82f6,#8b5cf6,#d946ef)', backgroundClip: 'text', color: 'transparent' }}>products.</span>
         </div>
         <div style={{ marginTop: 24, fontSize: 32, fontWeight: 500, color: '#94a3b8' }}>NexZen Studio</div>
       </div>

@@ -22,12 +22,14 @@ export function isStoreEnabled() {
 }
 
 /**
- * Catalog-only production access is a separate, non-payment gate. It is
- * intentionally valid only on Vercel Production, so a copied setting cannot
- * accidentally expose a real catalog from a Preview deployment.
+ * Catalog-only access is a separate, non-payment gate. It is valid on the
+ * approved Vercel Production and Preview deployments so the owner can review
+ * the storefront before merge. It never enables checkout, payments,
+ * entitlements, downloads or commerce administration.
  */
 export function isStoreCatalogEnabled() {
-  return process.env.STORE_CATALOG_ENABLED === 'true' && process.env.VERCEL_ENV === 'production';
+  return process.env.STORE_CATALOG_ENABLED === 'true'
+    && (process.env.VERCEL_ENV === 'production' || process.env.VERCEL_ENV === 'preview');
 }
 
 /** Public catalog routes may be enabled without enabling any purchase path. */

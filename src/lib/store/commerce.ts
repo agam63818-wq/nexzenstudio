@@ -62,6 +62,8 @@ export type StoreProductRecord = {
   featured: boolean;
   tags: string[];
   cover_path: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
   status: 'draft' | 'published' | 'archived';
 };
 
@@ -200,7 +202,7 @@ function checkoutRateKey(identity: string, requestKey: string) {
   return `checkout:${identity}:${requestKey || 'unknown-client'}`;
 }
 
-const STORE_PRODUCT_COLUMNS = 'id,slug,title,eyebrow,short_description,description,category,price_paise,compare_at_paise,currency,product_kind,format_label,delivery_label,accent,badge,featured,tags,cover_path,status';
+const STORE_PRODUCT_COLUMNS = 'id,slug,title,eyebrow,short_description,description,category,price_paise,compare_at_paise,currency,product_kind,format_label,delivery_label,accent,badge,featured,tags,cover_path,seo_title,seo_description,status';
 
 export async function getPublishedStoreProducts() {
   const admin = createAdminClient();
@@ -362,8 +364,8 @@ export function storeProductToMockProduct(product: StoreProductRecord, previewTi
     accent: product.accent,
     badge: product.badge ?? undefined,
     featured: product.featured,
-    includes: features?.length ? features : ['Product contents are described on this page', 'Format and delivery follow the product record'],
-    deliveryItems: previewTitles?.length ? previewTitles : [product.delivery_label ?? 'Delivery details are shown on this page'],
+    includes: features ?? [],
+    deliveryItems: previewTitles ?? [],
     tags: product.tags ?? [],
     coverUrl: coverUrl ?? undefined,
     bundleComponents: bundleComponents?.length ? bundleComponents : undefined,

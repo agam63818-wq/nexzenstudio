@@ -3,7 +3,6 @@ import { ArrowUpRight, Zap } from 'lucide-react';
 import { InstagramIcon } from '@/components/ui/brand-icons';
 import { COMPANY_LINKS, EXPLORE_LINKS, LEGAL_LINKS, SOCIALS } from '@/lib/nav';
 import { getPublicSiteSettings } from '@/lib/public-settings';
-import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
 const ICONS = { instagram: InstagramIcon };
 
@@ -40,7 +39,7 @@ export async function Footer() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-neon-gradient text-white shadow-neon-sm transition-all duration-300 group-hover:shadow-neon-md" aria-hidden="true"><Zap size={18} /></span>
                 <span className="font-display text-xl font-bold text-white">NexZen<span className="text-gradient"> Studio</span></span>
               </Link>
-              <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-500">A digital resource hub for AI prompts, apps, games, tools and carefully described digital products.</p>
+              <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-500">A focused storefront for practical digital products and clearly described delivery.</p>
               <div className="mt-5 flex gap-2">
                 {SOCIALS.map((social) => {
                   const Icon = ICONS[social.icon];
@@ -49,18 +48,18 @@ export async function Footer() {
               </div>
               <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.025] p-4 text-xs leading-relaxed text-slate-500">
                 <p className="font-semibold uppercase tracking-[0.16em] text-slate-400">Support</p>
-                <a className="mt-2 inline-block text-neon-cyan underline underline-offset-4" href={`mailto:${supportEmail ?? OFFICIAL_SUPPORT_EMAIL}`}>{supportEmail ?? OFFICIAL_SUPPORT_EMAIL}</a>
+                {supportEmail ? <a className="mt-2 inline-block text-neon-cyan underline underline-offset-4" href={`mailto:${supportEmail}`}>{supportEmail}</a> : <p className="mt-2">A verified public support address is not configured yet. See the Contact page for the owner checklist.</p>}
               </div>
             </div>
 
             <nav aria-label="Company"><p className="mb-4 text-xs font-semibold uppercase tracking-widest text-slate-500">Company</p><FooterLinkList links={COMPANY_LINKS} /></nav>
             <nav aria-label="Legal"><p className="mb-4 text-xs font-semibold uppercase tracking-widest text-slate-500">Legal</p><FooterLinkList links={LEGAL_LINKS} /></nav>
-            <nav aria-label="Explore"><p className="mb-4 text-xs font-semibold uppercase tracking-widest text-slate-500">Explore</p><FooterLinkList links={EXPLORE_LINKS} /></nav>
+            <nav aria-label="Store"><p className="mb-4 text-xs font-semibold uppercase tracking-widest text-slate-500">Store</p><FooterLinkList links={EXPLORE_LINKS} /></nav>
           </div>
 
           <div className="my-10 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
           <div className="flex flex-col items-center justify-between gap-4 text-center md:flex-row md:text-left">
-            <p className="font-display text-base font-semibold text-slate-300 md:text-lg">Powered by <span className="text-gradient">Passion</span>. Driven by <span className="text-gradient">AI</span>. Built for the <span className="text-gradient">Future</span>.</p>
+            <p className="font-display text-base font-semibold text-slate-300 md:text-lg">Digital products, clearly described.</p>
             <p className="text-xs text-slate-600">© {new Date().getFullYear()} NexZen Studio. All rights reserved.</p>
           </div>
         </div>

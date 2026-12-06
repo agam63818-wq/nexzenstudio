@@ -1,10 +1,8 @@
-export const OFFICIAL_SUPPORT_EMAIL = 'officialnexzenstudio@gmail.com';
-
 export const PROPOSED_REFUND_POLICY_REVIEW_TITLE = 'Pending merchant/account-holder and legal review';
 
 export const PROPOSED_REFUND_POLICY = {
-  window: `A customer may request a refund within 7 calendar days of the purchase date by emailing ${OFFICIAL_SUPPORT_EMAIL}.`,
-  requestDetails: 'The request should include the order ID, purchase email, product title, purchase date and amount, and a short description of the issue. Do not send card numbers, passwords, one-time codes or Razorpay secrets.',
+  window: 'The proposed framework would allow a customer to request review within 7 calendar days of purchase through the verified support channel published on the Contact page. This is not a live refund promise until the owner approves the final policy.',
+  requestDetails: 'A request should include the order ID, purchase email, product title, purchase date and amount, and a short description of the issue. Do not send card numbers, passwords, one-time codes or Razorpay secrets.',
   eligibleCases: [
     'A duplicate payment was taken for the same intended purchase.',
     'The payment was debited but checkout failed or no verified product access was created.',
