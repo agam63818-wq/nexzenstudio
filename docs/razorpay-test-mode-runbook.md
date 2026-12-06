@@ -1,4 +1,4 @@
-# Razorpay Test Mode — payment-only runbook
+# Razorpay Test Mode — guest payment-only runbook
 
 This release adds one deliberately narrow flow on the existing public site,
 `https://nexzenstudio.vercel.app`:
@@ -7,16 +7,18 @@ This release adds one deliberately narrow flow on the existing public site,
 - server-validated amount: `6000` paise / `₹60`
 - provider: Razorpay Standard Checkout in Test Mode only
 - result: payment/signature verification evidence, not product delivery
+- buyer boundary: anonymous guest checkout; NexZen Studio Auth is not required
 
 The public catalog remains a normal catalog. Real customer checkout stays off with
 `STORE_ENABLED=false`. The Test flow uses the same existing Supabase project for the
-Production Auth session and published catalog lookup. No second Supabase project,
-separate Auth system, migration, audit table, Store order, entitlement, download,
-refund, or private delivery path is required.
+published catalog and server-side rate-limit counters. No second Supabase project,
+customer registration, customer login, email confirmation, buyer allowlist, Store
+order, entitlement, download, refund, delivery record, or private delivery path is
+required.
 
-## Environment names
+## Production environment names
 
-Set these in the authorized deployment environment. Use values from the appropriate
+Set these in the Vercel **Production** environment. Use values from the authorized
 Razorpay Test Mode account, but never commit or paste secret values into chat.
 
 ```text
@@ -26,55 +28,62 @@ SUPABASE_SERVICE_ROLE_KEY
 STORE_ENABLED=false
 STORE_CATALOG_ENABLED=true
 STORE_TEST_CHECKOUT_ENABLED=true
-STORE_TEST_BUYER_EMAILS=<comma-separated confirmed Auth email allowlist>
 STORE_TEST_CHECKOUT_SIGNING_SECRET=<at least 32 random server-only characters>
 RAZORPAY_MODE=test
 RAZORPAY_KEY_ID=rzp_test_<Test Mode key ID>
 RAZORPAY_KEY_SECRET=<paired Test Mode key secret>
 ```
 
-`STORE_TEST_BUYER_EMAILS`, `STORE_TEST_CHECKOUT_SIGNING_SECRET`,
-`RAZORPAY_KEY_SECRET`, and `SUPABASE_SERVICE_ROLE_KEY` are server-only. The
-server returns the validated `RAZORPAY_KEY_ID` to Razorpay Checkout; it never
-returns a secret. The server rejects `RAZORPAY_MODE=live` before any provider
-request, along with any other non-Test mode or key ID that does not begin with
-`rzp_test_`.
+`STORE_TEST_CHECKOUT_SIGNING_SECRET`, `RAZORPAY_KEY_SECRET`, and
+`SUPABASE_SERVICE_ROLE_KEY` are server-only. The server returns the validated
+`RAZORPAY_KEY_ID` to Razorpay Checkout; it never returns a secret. The server rejects
+The server rejects `RAZORPAY_MODE=live` before any provider request, along with any
+other non-Test mode or key ID that does not begin with `rzp_test_`.
 
-`STORE_TEST_CHECKOUT_ENABLED` defaults to `false` in `.env.example`. Do not turn
-it on until the allowlist and Test key pair are configured. Keep `STORE_ENABLED`
-false: it is the gate for the existing Production commerce routes.
+`STORE_TEST_CHECKOUT_ENABLED` defaults to `false` in `.env.example`. Keep
+`STORE_ENABLED=false`: it is the gate for the existing Production commerce routes.
+`STORE_CATALOG_ENABLED=true` is needed for the public Production catalog and the
+approved product page. No customer Auth setting, customer allowlist, or customer
+email confirmation is part of this Test checkout.
 
-## Authorization boundary
+The existing `STORE_GUEST_CLAIM_PEPPER` remains an unrelated server-only setting for
+future/other guest-library claim functionality. It is not used to authorize this
+payment-only Test flow.
+
+## Guest authorization boundary
 
 Every Test request performs all of the following on the server:
 
-1. reads the existing Supabase Auth session;
-2. requires a signed-in user with `email_confirmed_at`;
-3. normalizes the user email and checks the server-only
-   `STORE_TEST_BUYER_EMAILS` allowlist;
-4. reads the published approved product from the existing catalog and requires
-   exactly INR `6000` paise; and
-5. binds the provider order to the authorized user, approved slug, amount, and
-   a server-only signing secret.
+1. checks that the Test flag, Test mode, signing secret, and `rzp_test_` key pair
+   are configured;
+2. applies an atomic server-side rate limit using an HMAC-derived client key;
+3. reads the published approved product from the existing catalog and requires
+   exactly INR `6000` paise when creating an order; and
+4. binds the provider order to the approved slug, amount, receipt, flow version,
+   and a server-only signing secret.
 
-Unauthenticated, unconfirmed, non-allowlisted, incorrectly priced, or non-approved
-requests are rejected before a provider order is accepted by the application.
+No request reads or requires a customer Auth session. The browser cannot choose the
+amount, currency, product for the server order, provider credentials, or signature
+secret. The rate limiter stores only a keyed counter in the existing rate-limit
+support table; it does not persist a Test transaction or create a Production order,
+payment, entitlement, download, or customer record.
 
 ## Browser flow
 
-1. Sign in on the existing site with a confirmed allowlisted account.
-2. Open `/p/kaggle-free-tpu-setup-guide` and select **Open Test checkout**.
-3. The browser calls `/api/store/test-payment/create-order`; it does not choose
-   the amount and does not call Razorpay directly to create an order.
-4. The server creates a Razorpay Test order for `6000` INR paise and returns only
-   the provider order ID, amount, currency, Test key ID, and display metadata.
-5. Razorpay Checkout opens with a visible **Razorpay Test Mode** label.
-6. On a callback, the browser sends the provider order ID, payment ID, and
+1. Open `/p/kaggle-free-tpu-setup-guide` while logged out and select
+   **Open Test checkout**.
+2. The browser calls `/api/store/test-payment/create-order`; it does not choose the
+   amount and does not call Razorpay directly to create an order.
+3. The server checks the published catalog price and creates a Razorpay Test order
+   for `6000` INR paise. It returns only the provider order ID, amount, currency,
+   Test key ID, and display metadata.
+4. Razorpay Checkout opens with a visible **Razorpay Test Mode** label.
+5. On a callback, the browser sends the provider order ID, payment ID, and
    signature to `/api/store/test-payment/verify`.
-7. The server recomputes the HMAC with `RAZORPAY_KEY_SECRET`, fetches the
-   provider order and payment, and requires matching order ID, captured status,
-   amount, and INR currency before reporting success.
-8. The UI reports success, failure, or cancellation. A success callback by itself
+6. The server recomputes the HMAC with `RAZORPAY_KEY_SECRET`, fetches the provider
+   order and payment, and requires matching order ID, captured status, amount, and
+   INR currency before reporting success.
+7. The UI reports success, failure, or cancellation. A success callback by itself
    is never treated as payment success.
 
 There is intentionally no delivery step after verification. Success says only that
@@ -84,26 +93,27 @@ PDF download.
 ## Failed and cancelled attempts
 
 - Razorpay's `payment.failed` callback is sent to the server-only failed-payment
-  inspection route when provider identifiers are available. The UI reports a
-  failed Test payment and no access is granted.
+  inspection route when provider identifiers are available. The server checks the
+  provider order, failed status, amount, and currency; the UI reports failure and
+  no access is granted.
 - Closing the Checkout modal calls the cancellation inspection route for the
-  server-created provider order. The UI reports cancellation and no access is
-  granted. A dismissal is not treated as a successful payment.
+  server-created provider order. The server rejects a cancellation claim for an
+  order Razorpay reports as paid. No success is recorded.
 - These endpoints do not write Production commerce rows. The implementation
   intentionally returns `persisted: false`; the provider-side Test order and the
-  server response are the only verification evidence. If durable audit history is
-  later required, it must be a separately reviewed Test-only design and must never
-  reuse Production order or entitlement tables.
+  server verification response are the only payment evidence. If durable audit
+  history is later required, it must be a separately reviewed Test-only design and
+  must never reuse Production order or entitlement tables.
 
 ## Required evidence matrix
 
-Run this with real Test credentials and one real confirmed allowlisted account.
-Do not mark a row complete from source inspection alone.
+Run this with real Test credentials from a logged-out browser. Do not mark a row
+complete from source inspection alone.
 
 | Evidence | Status in this checkout | Expected observation |
 |---|---|---|
-| Unauthorized request | Not run here | Existing Auth user outside the allowlist receives rejection; no provider order is accepted. |
-| Test checkout opens | Not run here | Razorpay modal opens with the Test key and the server-created order for ₹60. |
+| Logged-out product page | Not run here | Approved product shows **Open Test checkout**, not an Auth prompt. |
+| Test checkout opens | Not run here | Razorpay modal opens with the Test key and server-created order for ₹60. |
 | Server order creation | Not run here | Razorpay order amount is 6000 INR paise; no Supabase commerce row is written. |
 | Simulated Test success | Not run here | Razorpay returns a payment ID and signature. |
 | Server verification | Not run here | Signature, provider order, captured status, amount, and currency all pass. |

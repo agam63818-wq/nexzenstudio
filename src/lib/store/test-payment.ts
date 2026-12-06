@@ -1,22 +1,16 @@
 import 'server-only';
 
 import { randomBytes } from 'node:crypto';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatINR } from '@/lib/store/mock-data';
-import { hmacSha256Hex, normalizeEmail, isValidEmail, safeEqualHex, sha256Hex } from '@/lib/store/security';
-import { RAZORPAY_TEST_MODE_LABEL, RAZORPAY_TEST_PRODUCT_PRICE_PAISE, RAZORPAY_TEST_PRODUCT_SLUG, getRazorpayConfig, isRazorpayConfigValid } from '@/lib/store/razorpay';
-import { isTestBuyerEmailAllowed } from '@/lib/store/test-environment';
+import { hmacSha256Hex, safeEqualHex } from '@/lib/store/security';
+import { RAZORPAY_TEST_MODE_LABEL, RAZORPAY_TEST_PRODUCT_PRICE_PAISE, RAZORPAY_TEST_PRODUCT_SLUG, getRazorpayConfig } from '@/lib/store/razorpay';
+import { isTestPaymentConfigurationReady } from '@/lib/store/test-environment';
 
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
 const TEST_RECEIPT_PREFIX = 'nexzen_test_';
-const TEST_FLOW_VERSION = 'verification_only_v1';
+const TEST_FLOW_VERSION = 'verification_only_v2_guest';
 const DEFAULT_CURRENCY = 'INR';
-
-type TestAuthUser = {
-  id: string;
-  email: string;
-};
 
 type RazorpayOrder = {
   id: string;
@@ -43,46 +37,17 @@ function signingSecret() {
   return secret;
 }
 
+/** The public CTA and every API route use the same fail-closed Test gate. */
 export function isTestPaymentEnabled() {
-  return process.env.STORE_TEST_CHECKOUT_ENABLED === 'true'
-    && process.env.RAZORPAY_MODE?.trim().toLowerCase() === 'test'
-    && Boolean(process.env.STORE_TEST_BUYER_EMAILS?.trim())
-    && Boolean(process.env.STORE_TEST_CHECKOUT_SIGNING_SECRET && process.env.STORE_TEST_CHECKOUT_SIGNING_SECRET.length >= 32)
-    && isRazorpayConfigValid();
-}
-
-export async function getAuthorizedTestUser(): Promise<TestAuthUser> {
-  if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
-
-  const authClient = await createClient();
-  const { data, error } = await authClient.auth.getUser();
-  if (error) throw error;
-  const user = data.user;
-  if (!user) throw new Error('Sign in with the authorized account before using Razorpay Test Mode.');
-  if (!user.email_confirmed_at) throw new Error('Confirm your account email before using Razorpay Test Mode.');
-
-  const email = normalizeEmail(user.email ?? '');
-  if (!isValidEmail(email) || !isTestBuyerEmailAllowed(email)) {
-    throw new Error('This account is not authorized for Razorpay Test Mode.');
-  }
-  return { id: user.id, email };
-}
-
-export async function isAuthorizedTestBuyer() {
-  try {
-    await getAuthorizedTestUser();
-    return true;
-  } catch {
-    return false;
-  }
+  return isTestPaymentConfigurationReady();
 }
 
 async function razorpayRequest<T>(path: string, init: RequestInit = {}) {
-  const { keySecret } = getRazorpayConfig();
+  const { keyId, keySecret } = getRazorpayConfig();
   const response = await fetch(`${RAZORPAY_API}${path}`, {
     ...init,
     headers: {
-      Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${keySecret}`).toString('base64')}`,
+      Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
       'Content-Type': 'application/json',
       ...(init.headers ?? {}),
     },
@@ -112,38 +77,45 @@ async function getApprovedProduct() {
   return data;
 }
 
-function providerOrderNotes(user: TestAuthUser, receipt: string) {
+function providerOrderBinding(receipt: string) {
+  return hmacSha256Hex(
+    signingSecret(),
+    `${TEST_FLOW_VERSION}|${receipt}|${RAZORPAY_TEST_PRODUCT_SLUG}|${RAZORPAY_TEST_PRODUCT_PRICE_PAISE}|${DEFAULT_CURRENCY}`,
+  );
+}
+
+function providerOrderNotes(receipt: string) {
   return {
     checkout_mode: 'test',
     checkout_flow: TEST_FLOW_VERSION,
     product_slug: RAZORPAY_TEST_PRODUCT_SLUG,
-    buyer_hash: sha256Hex(`razorpay-test-buyer:${user.id}:${user.email}`),
-    binding: hmacSha256Hex(signingSecret(), `${user.id}|${user.email}|${receipt}|${RAZORPAY_TEST_PRODUCT_SLUG}|${RAZORPAY_TEST_PRODUCT_PRICE_PAISE}`),
+    binding: providerOrderBinding(receipt),
   };
 }
 
-function assertOwnedTestOrder(order: RazorpayOrder, user: TestAuthUser) {
+function assertTestOrder(order: RazorpayOrder) {
   const receipt = String(order.receipt ?? '');
   const notes = order.notes ?? {};
   if (
-    order.id.length < 8
+    !/^order_[A-Za-z0-9]+$/.test(order.id)
     || Number(order.amount) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE
     || order.currency !== DEFAULT_CURRENCY
     || !receipt.startsWith(TEST_RECEIPT_PREFIX)
     || notes.checkout_mode !== 'test'
     || notes.checkout_flow !== TEST_FLOW_VERSION
     || notes.product_slug !== RAZORPAY_TEST_PRODUCT_SLUG
-    || notes.buyer_hash !== sha256Hex(`razorpay-test-buyer:${user.id}:${user.email}`)
+    || typeof notes.binding !== 'string'
   ) {
-    throw new Error('This Razorpay order is not a valid authorized Test checkout order.');
+    throw new Error('This Razorpay order is not a valid server-created Test checkout order.');
   }
-  const expectedBinding = hmacSha256Hex(signingSecret(), `${user.id}|${user.email}|${receipt}|${RAZORPAY_TEST_PRODUCT_SLUG}|${RAZORPAY_TEST_PRODUCT_PRICE_PAISE}`);
-  if (!safeEqualHex(expectedBinding, String(notes.binding ?? ''))) throw new Error('This Razorpay order is not bound to the authorized Test account.');
+  if (!safeEqualHex(providerOrderBinding(receipt), notes.binding)) {
+    throw new Error('This Razorpay order is not bound to the server-created Test checkout.');
+  }
   return receipt;
 }
 
 export async function createTestPaymentOrder() {
-  const user = await getAuthorizedTestUser();
+  if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
   const product = await getApprovedProduct();
   const { keyId, mode } = getRazorpayConfig();
   // Razorpay receipts are capped at 40 characters; this value is 38 chars.
@@ -154,7 +126,7 @@ export async function createTestPaymentOrder() {
       amount: RAZORPAY_TEST_PRODUCT_PRICE_PAISE,
       currency: DEFAULT_CURRENCY,
       receipt,
-      notes: providerOrderNotes(user, receipt),
+      notes: providerOrderNotes(receipt),
     }),
   });
   if (!/^order_[A-Za-z0-9]+$/.test(order.id) || Number(order.amount) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE || order.currency !== DEFAULT_CURRENCY) {
@@ -173,18 +145,18 @@ export async function createTestPaymentOrder() {
   };
 }
 
-async function getOwnedProviderOrder(providerOrderId: string, user: TestAuthUser) {
+async function getServerCreatedProviderOrder(providerOrderId: string) {
   if (!/^order_[A-Za-z0-9]+$/.test(providerOrderId)) throw new Error('The Razorpay Test order ID is invalid.');
   const order = await razorpayRequest<RazorpayOrder>(`/orders/${encodeURIComponent(providerOrderId)}`);
-  assertOwnedTestOrder(order, user);
+  assertTestOrder(order);
   return order;
 }
 
 export async function verifyTestPayment(input: { providerOrderId: string; paymentId: string; signature: string }) {
+  if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
   if (!/^pay_[A-Za-z0-9]+$/.test(input.paymentId)) throw new Error('The Razorpay Test payment ID is invalid.');
   if (!/^[0-9a-f]{64}$/i.test(input.signature)) throw new Error('The Razorpay Test payment signature is invalid.');
-  const user = await getAuthorizedTestUser();
-  const order = await getOwnedProviderOrder(input.providerOrderId, user);
+  const order = await getServerCreatedProviderOrder(input.providerOrderId);
   const { keySecret } = getRazorpayConfig();
   const expectedSignature = hmacSha256Hex(keySecret, `${order.id}|${input.paymentId}`);
   if (!safeEqualHex(expectedSignature, input.signature)) throw new Error('Invalid Razorpay Test payment signature.');
@@ -196,9 +168,9 @@ export async function verifyTestPayment(input: { providerOrderId: string; paymen
 }
 
 export async function inspectFailedTestPayment(input: { providerOrderId: string; paymentId: string }) {
+  if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
   if (!/^pay_[A-Za-z0-9]+$/.test(input.paymentId)) throw new Error('The Razorpay Test payment ID is invalid.');
-  const user = await getAuthorizedTestUser();
-  const order = await getOwnedProviderOrder(input.providerOrderId, user);
+  const order = await getServerCreatedProviderOrder(input.providerOrderId);
   const payment = await razorpayRequest<RazorpayPayment>(`/payments/${encodeURIComponent(input.paymentId)}`);
   if (payment.id !== input.paymentId || payment.order_id !== order.id || payment.status !== 'failed') throw new Error('Razorpay has not confirmed a failed Test payment for this order.');
   if (Number(payment.amount) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE || payment.currency !== DEFAULT_CURRENCY) throw new Error('Failed Test payment amount or currency does not match the approved product.');
@@ -206,8 +178,8 @@ export async function inspectFailedTestPayment(input: { providerOrderId: string;
 }
 
 export async function inspectCancelledTestOrder(providerOrderId: string) {
-  const user = await getAuthorizedTestUser();
-  const order = await getOwnedProviderOrder(providerOrderId, user);
+  if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
+  const order = await getServerCreatedProviderOrder(providerOrderId);
   if (order.status === 'paid') throw new Error('Razorpay reports this Test order as paid; do not treat the checkout as cancelled.');
   return { status: 'cancelled' as const, providerOrderId: order.id, persisted: false };
 }

@@ -12,7 +12,6 @@ import {
   RAZORPAY_TEST_PRODUCT_PRICE_PAISE,
   RAZORPAY_TEST_PRODUCT_SLUG,
 } from '@/lib/store/razorpay';
-import { isTestBuyerEmailAllowed } from '@/lib/store/test-environment';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 
 export { calculateCouponDiscount } from '@/lib/store/rules';
@@ -427,10 +426,10 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   const razorpayConfig = getRazorpayConfig();
   const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
   const user = await currentUser();
-  if (user && !user.email_confirmed_at) throw new Error('Confirm your account email before purchasing as an authenticated buyer.');
+  // A customer may check out as a guest. An existing Auth session is used only
+  // when present so a completed order can remain linked to that account.
   const email = normalizeEmail(user?.email ?? input.email ?? '');
   if (!isValidEmail(email)) throw new Error('A valid email address is required.');
-  if (!isTestBuyerEmailAllowed(email)) throw new Error('This Test Mode checkout is restricted to an authorized buyer.');
 
   const requested = new Map<string, number>();
   for (const item of input.items) {
@@ -470,8 +469,8 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   }
 
   // This release is deliberately scoped to the existing ₹60 Kaggle guide.
-  // Keep the allowlist server-side so adding another published catalog row
-  // cannot silently make it purchasable with the Test Mode credentials.
+  // Keep the approved-product boundary server-side so adding another published
+  // catalog row cannot silently make it purchasable with Test credentials.
   const testProduct = products[0];
   if (
     requested.size !== 1
