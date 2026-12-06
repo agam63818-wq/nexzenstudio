@@ -40,6 +40,7 @@ test('Test Mode is an anonymous guest flow on the existing Supabase project', as
 test('Test payment-only checkout is limited to the approved ₹60 product and cannot create Production commerce state', async () => {
   const payment = await source('src/lib/store/test-payment.ts');
   const rateLimit = await source('src/lib/store/test-rate-limit.ts');
+  const rateLimitMigration = await source('supabase/migrations/0017_fix_guest_claim_rate_limit_clock.sql');
   const razorpay = await source('src/lib/store/razorpay.ts');
   const client = await source('src/components/store/checkout-client.tsx');
   const createOrder = await source('src/app/api/store/test-payment/create-order/route.ts');
@@ -57,7 +58,10 @@ test('Test payment-only checkout is limited to the approved ₹60 product and ca
   assert.match(payment, /persisted: false/);
   assert.doesNotMatch(payment, /store_orders|store_payments|store_entitlements|store_product_access|grantEntitlement|\.insert\(|\.update\(|\.rpc\(/);
   assert.match(rateLimit, /store_consume_guest_claim_rate_limit/);
+  assert.match(rateLimit, /code: error\.code/);
   assert.doesNotMatch(rateLimit, /store_orders|store_payments|store_entitlements|store_product_access/);
+  assert.match(rateLimitMigration, /v_now timestamptz/);
+  assert.match(rateLimitMigration, /create or replace function public\.store_consume_guest_claim_rate_limit/);
   for (const route of [createOrder, verify, failed, cancelled]) {
     assert.match(route, /isTestPaymentConfigurationReady/);
     assert.match(route, /consumeTestPaymentRateLimit/);

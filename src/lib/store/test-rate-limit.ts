@@ -39,6 +39,16 @@ export async function consumeTestPaymentRateLimit(request: Request, action: Test
     p_limit: limits.limit,
     p_window_seconds: limits.windowSeconds,
   });
-  if (error) throw new Error('Razorpay Test checkout rate limiter is unavailable.');
+  if (error) {
+    // Keep the browser response generic, but retain the provider-safe database
+    // error in server logs so an RPC/schema regression is diagnosable.
+    console.error('Razorpay Test rate limiter RPC failed:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw new Error('Razorpay Test checkout rate limiter is unavailable.');
+  }
   return data === true;
 }
