@@ -27,8 +27,8 @@ test('public information pages cover company, support, legal and digital deliver
   for (const name of ['contact', 'terms', 'privacy', 'refund', 'delivery']) {
     assert.match(pages[name], /OwnerReviewNotice|owner|Owner/, `${name} should avoid presenting unapproved business details as verified`);
   }
-  assert.match(pages.about, /digital goods/);
-  assert.match(pages.contact, /secure support-submission backend/);
+  assert.match(pages.about, /digital good/);
+  assert.match(pages.contact, /Support is handled by email/);
   assert.doesNotMatch(pages.contact, /<form/);
   assert.match(pages.terms, /Razorpay/);
   assert.match(pages.privacy, /Supabase/);
@@ -39,13 +39,17 @@ test('public information pages cover company, support, legal and digital deliver
   assert.match(pages.delivery, /300-second lifetime/);
 });
 
-test('footer exposes working company, legal and explore navigation without placeholder social links', async () => {
+test('footer exposes working company, legal and shop navigation without social or retired links', async () => {
   const footer = await source('src/components/layout/footer.tsx');
   const nav = await source('src/lib/nav.ts');
 
-  for (const href of ['/about', '/contact', '/terms', '/privacy', '/refund-policy', '/delivery-policy', '/store', '/prompts', '/apks', '/games', '/tools']) {
+  for (const href of ['/about', '/contact', '/terms', '/privacy', '/refund-policy', '/delivery-policy', '/store']) {
     assert.match(`${footer}\n${nav}`, new RegExp(`['"]${href.replace('/', '\\/')}['"]`), `${href} should be linked`);
   }
+  for (const href of ['/prompts', '/apks', '/games', '/tools', '/resources', '/blog', '/gallery']) {
+    assert.doesNotMatch(`${footer}\n${nav.slice(0, nav.indexOf('RETIRED_PATH_PREFIXES'))}`, new RegExp(`href: '${href}'`), `${href} must not be linked`);
+  }
+  assert.doesNotMatch(footer, /instagram|facebook|twitter|youtube|whatsapp/i);
   assert.doesNotMatch(nav, /href:\s*['"]#/);
   assert.match(footer, /supportEmail/);
   assert.match(await source('src/lib/public-policy-copy.ts'), /officialnexzenstudio@gmail\.com/);
@@ -62,6 +66,9 @@ test('public metadata, sitemap and robots protect private surfaces and expose po
   assert.match(metadata, /twitter:/);
   assert.match(sitemap, /PUBLIC_INFORMATION_LINKS/);
   assert.match(sitemap, /getPublishedStoreProducts/);
+  assert.match(sitemap, /filterProductsWithValidDelivery/);
+  assert.doesNotMatch(sitemap, /\/(prompts|apks|games|tools|resources|blog|gallery)\b/);
+  assert.match(robots, /sitemap:/);
   assert.match(sitemap, /productEntries/);
   assert.match(robots, /'\/admin'/);
   assert.match(robots, /'\/api'/);

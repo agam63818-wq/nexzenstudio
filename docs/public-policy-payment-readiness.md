@@ -11,7 +11,7 @@ Prepared from the current NexZen Studio repository and the read-only Store/catal
 - `/refund-policy` — a proposed 7-day conditional policy for duplicate payments, failed-but-debited payments, delivery failures and inaccessible/incorrect files. It is visibly marked as pending merchant/account-holder and legal review.
 - `/delivery-policy` — product formats, entitlement checks, private signed downloads, guest/account access and troubleshooting.
 
-The public footer now links to Company, Legal and Explore sections. Only the verified Instagram profile already present in the repository is shown; unknown social profiles are not rendered as placeholder links.
+The public footer links to Shop, Company and Legal sections. No social-media profiles are shown in the public footer.
 
 ## Verified implementation statements
 

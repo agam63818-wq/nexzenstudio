@@ -4,6 +4,7 @@ import { publicPageMetadata } from '@/lib/public-metadata';
 import { getPublicSiteSettings } from '@/lib/public-settings';
 import { PROPOSED_REFUND_POLICY, PROPOSED_REFUND_POLICY_REVIEW_TITLE } from '@/lib/public-policy-copy';
 
+// TODO(owner): confirm business/legal name, jurisdiction and final policy terms before relying on this page for live payments.
 export const metadata = publicPageMetadata({
   title: 'Refund & Cancellation Policy',
   description: 'Proposed 7-day conditional guidance for duplicate payments, failed delivery and digital-product refund requests at NexZen Studio.',

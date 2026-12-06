@@ -35,6 +35,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title: page.title,
     description: page.description,
+    // Collection/sales pages are not part of the public navigation or sitemap.
+    robots: { index: false, follow: true },
     alternates: { canonical: `/s/${page.slug}` },
     openGraph: {
       title: `${page.title} | NexZen Studio`,
