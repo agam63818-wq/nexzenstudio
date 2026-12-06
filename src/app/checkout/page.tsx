@@ -8,7 +8,7 @@ import { getPublishedSalesPage } from '@/lib/store/sales';
 import { getPublishedStoreProduct, getStoreDataDiagnostic, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { PurchasesComingSoonState, StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isStoreCatalogEnabled, isStoreEnabled } from '@/lib/store/feature';
-import { isAuthorizedTestBuyer } from '@/lib/store/test-payment';
+import { isTestPaymentEnabled } from '@/lib/store/test-payment';
 import { RAZORPAY_TEST_PRODUCT_SLUG } from '@/lib/store/razorpay';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ function pageContainsProduct(page: Awaited<ReturnType<typeof getPublishedSalesPa
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ product?: string; sales_page?: string }> }) {
   const { product: slug, sales_page: salesPageSlug } = await searchParams;
-  const testModeEligible = !isStoreEnabled() && !salesPageSlug && slug === RAZORPAY_TEST_PRODUCT_SLUG && await isAuthorizedTestBuyer();
+  const testModeEligible = !isStoreEnabled() && !salesPageSlug && slug === RAZORPAY_TEST_PRODUCT_SLUG && isTestPaymentEnabled();
   if (!isStoreEnabled()) {
     if (!testModeEligible) return isStoreCatalogEnabled() ? <PurchasesComingSoonState /> : <StoreDisabledState />;
   }

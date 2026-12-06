@@ -13,7 +13,7 @@ import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedSt
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
-import { isAuthorizedTestBuyer } from '@/lib/store/test-payment';
+import { isTestPaymentEnabled } from '@/lib/store/test-payment';
 import { RAZORPAY_TEST_PRODUCT_SLUG } from '@/lib/store/razorpay';
 import { absoluteSiteUrl } from '@/lib/public-metadata';
 
@@ -73,7 +73,7 @@ export default async function ProductPage({ params }: Params) {
   const features = isLiveProduct ? await getPublicProductFeatures(product.id).catch(() => []) : [];
   const bundleComponents = isLiveProduct ? await getPublishedProductComponents(product.id).catch(() => []) : [];
   const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path), features, bundleComponents) : product;
-  const testModeEligible = !purchasesEnabled && isLiveProduct && slug === RAZORPAY_TEST_PRODUCT_SLUG && displayProduct.pricePaise === 6000 && await isAuthorizedTestBuyer();
+  const testModeEligible = !purchasesEnabled && isLiveProduct && slug === RAZORPAY_TEST_PRODUCT_SLUG && displayProduct.pricePaise === 6000 && isTestPaymentEnabled();
   const relatedCatalog = isLiveProduct
     ? (await getPublishedStoreProducts()).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path)))
     : MOCK_PRODUCTS;
@@ -84,7 +84,7 @@ export default async function ProductPage({ params }: Params) {
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[38rem] bg-[radial-gradient(ellipse_60%_55%_at_70%_0%,rgba(155,109,255,0.13),transparent_72%)]" />
       <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
         {isLiveProduct && !testModeEligible && <StoreEventTracker eventType="product_view" productSlug={displayProduct.slug} />}
-        <StoreHeader compact purchasesEnabled={purchasesEnabled} />
+        <StoreHeader compact purchasesEnabled={purchasesEnabled} testCheckoutEnabled={testModeEligible} />
 
         <div className="mt-7 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <Link href="/store" className="transition hover:text-white">Digital Store</Link>
@@ -118,7 +118,7 @@ export default async function ProductPage({ params }: Params) {
               {purchasesEnabled ? <Link href={`/checkout?product=${encodeURIComponent(displayProduct.slug)}`} className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 text-sm font-bold text-white shadow-neon-md transition hover:shadow-neon-lg"><LockKeyhole size={15} /> Buy securely</Link> : testModeEligible ? <Link href={`/checkout?product=${encodeURIComponent(displayProduct.slug)}`} className="tap-target inline-flex items-center justify-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-5 text-sm font-bold text-amber-100 transition hover:bg-amber-300/15"><LockKeyhole size={15} /> Open Test checkout</Link> : <PurchasesComingSoonState compact />}
               <Link href="#delivery" className="tap-target inline-flex items-center gap-2 rounded-full border border-white/15 px-4 text-sm font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/10"><ArrowUpRight size={15} /> See delivery</Link>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-600">{purchasesEnabled ? 'Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.' : testModeEligible ? 'Authorized testers can open a clearly labeled Razorpay Test checkout. Verification only: no customer order, entitlement or download is created.' : 'Catalog-only mode is active. Prices and delivery details are shown for browsing; purchases and downloads are not enabled.'}</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">{purchasesEnabled ? 'Prices are read and revalidated on the server before a Razorpay order is created. Access is granted only after payment verification.' : testModeEligible ? 'Guest checkout is available in a clearly labeled Razorpay Test flow. Verification only: no customer order, entitlement or download is created.' : 'Catalog-only mode is active. Prices and delivery details are shown for browsing; purchases and downloads are not enabled.'}</p>
 
             <div className="mt-7 flex flex-wrap gap-2">
               <ShareProductButton title={displayProduct.title} />
