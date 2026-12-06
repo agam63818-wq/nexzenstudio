@@ -5,17 +5,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireCatalogAdmin, revalidateStore, formBoolean, formInteger, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
 import { isStoreEnabled } from '@/lib/store/feature';
-import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
+import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 
-export type StoreActionResult = { ok: boolean; message: string };
-
-const PRIVATE_DELIVERY_MIME = new Set([
-  'application/pdf', 'application/zip', 'application/x-zip-compressed', 'text/plain', 'text/markdown',
-  'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'video/mp4', 'video/quicktime',
-]);
-const MAX_PRIVATE_DELIVERY_BYTES = 500 * 1024 * 1024;
+export type StoreActionResult = { ok: boolean; message: string; redirectTo?: string };
 
 type DeliveryItemInput = {
   item_type: 'file' | 'text' | 'link' | 'embed';
@@ -98,6 +90,33 @@ function isManagedPrivatePath(path: string, productId: string) {
   return isManagedProductPath(path, productId, 'private');
 }
 
+async function hydratePrivateDeliveryItems(admin: SupabaseClient, productId: string, deliveryItems: DeliveryItemInput[]) {
+  const hydrated: DeliveryItemInput[] = [];
+  for (const [index, item] of deliveryItems.entries()) {
+    if (item.item_type !== 'file' || item.access_mode !== 'buyer_only' || !item.object_path) {
+      hydrated.push(item);
+      continue;
+    }
+    if (!isManagedPrivatePath(item.object_path, productId)) {
+      throw new Error(`Delivery item ${index + 1} has a private object path outside this product's managed prefix.`);
+    }
+
+    const { data: objectInfo, error } = await admin.storage.from(PRIVATE_BUCKET).info(item.object_path);
+    if (error || !objectInfo) throw new Error(`Delivery item ${index + 1}'s private object was not found. Upload the file again before saving.`);
+
+    const actualSize = Number(objectInfo.size);
+    const actualMime = String(objectInfo.contentType ?? '').trim().toLowerCase();
+    if (!PRIVATE_MIME.has(actualMime) || !Number.isInteger(actualSize) || actualSize < 1 || actualSize > MAX_PRIVATE_DELIVERY_BYTES) {
+      throw new Error(`Delivery item ${index + 1}'s private object failed the MIME or size policy.`);
+    }
+    if (item.mime_type && item.mime_type !== actualMime) throw new Error(`Delivery item ${index + 1}'s MIME metadata does not match the uploaded object.`);
+    if (item.size_bytes && item.size_bytes !== actualSize) throw new Error(`Delivery item ${index + 1}'s size metadata does not match the uploaded object.`);
+
+    hydrated.push({ ...item, mime_type: actualMime, size_bytes: actualSize });
+  }
+  return hydrated;
+}
+
 function assertHttpUrl(value: unknown, label: string) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${label} needs a URL before publishing.`);
   try {
@@ -108,8 +127,9 @@ function assertHttpUrl(value: unknown, label: string) {
   }
 }
 
-function assertDeliveryItemsPublishable(productId: string, deliveryItems: DeliveryItemInput[], options: { requireBuyerDelivery: boolean }) {
-  const buyerItems = deliveryItems.filter((item) => item.access_mode === 'buyer_only');
+async function assertDeliveryItemsPublishable(admin: SupabaseClient, productId: string, deliveryItems: DeliveryItemInput[], options: { requireBuyerDelivery: boolean }) {
+  const hydratedItems = await hydratePrivateDeliveryItems(admin, productId, deliveryItems);
+  const buyerItems = hydratedItems.filter((item) => item.access_mode === 'buyer_only');
   if (options.requireBuyerDelivery && !buyerItems.length) throw new Error('Add at least one buyer-only delivery item before publishing.');
   for (const item of buyerItems) {
     if (item.item_type === 'file') {
@@ -117,7 +137,7 @@ function assertDeliveryItemsPublishable(productId: string, deliveryItems: Delive
       if (!item.object_path || !isManagedPrivatePath(item.object_path, productId)) {
         throw new Error('Every buyer-only file needs a private object path inside its product-scoped private prefix before publishing.');
       }
-      if (!item.mime_type || !PRIVATE_DELIVERY_MIME.has(item.mime_type) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_PRIVATE_DELIVERY_BYTES) {
+      if (!item.mime_type || !PRIVATE_MIME.has(item.mime_type) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_PRIVATE_DELIVERY_BYTES) {
         throw new Error('Every buyer-only file must use the approved private MIME and size policy before publishing.');
       }
     }
@@ -127,6 +147,7 @@ function assertDeliveryItemsPublishable(productId: string, deliveryItems: Delive
     }
     if (item.item_type === 'text' && !item.text_content?.trim()) throw new Error('Every buyer-only text item needs content before publishing.');
   }
+  return hydratedItems;
 }
 
 async function assertProductCanRemainPublished(
@@ -151,7 +172,7 @@ async function assertProductCanRemainPublished(
   // Catalog-only publishing validates the public offer without turning on
   // private delivery, downloads, orders or entitlements. Full commerce mode
   // keeps the stricter buyer-delivery validation for future use.
-  assertDeliveryItemsPublishable(productId, deliveryItems, { requireBuyerDelivery: isStoreEnabled() });
+  await assertDeliveryItemsPublishable(admin, productId, deliveryItems, { requireBuyerDelivery: isStoreEnabled() });
 
   if (input.productKind === 'bundle') {
     let components = input.components;
@@ -189,7 +210,7 @@ async function removeStoragePrefix(admin: SupabaseClient, bucket: string, prefix
   }
 }
 
-export async function saveProduct(formData: FormData): Promise<void> {
+export async function saveProduct(_previousState: StoreActionResult, formData: FormData): Promise<StoreActionResult> {
   try {
     const { user, adminClient: admin } = await requireCatalogAdmin();
     const id = formString(formData, 'id') || null;
@@ -201,7 +222,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     const currency = formString(formData, 'currency', 'INR').toUpperCase();
     const productKind = formString(formData, 'product_kind', 'single');
     const accent = formString(formData, 'accent', 'violet');
-    const deliveryItems = parseDeliveryItems(formData);
+    let deliveryItems = parseDeliveryItems(formData);
     const featureValues = formString(formData, 'features').split('\n').map((item) => item.trim()).filter(Boolean);
     if (featureValues.length > 24) throw new Error('A product can have at most 24 features.');
     const features = featureValues;
@@ -219,10 +240,11 @@ export async function saveProduct(formData: FormData): Promise<void> {
     }
     for (const item of deliveryItems ?? []) {
       if (!item.object_path) continue;
-      if (!existingProductId || !item.object_path.startsWith(`products/${existingProductId}/private/`)) {
-        throw new Error('Private delivery object paths must belong to this product. Upload the file through the protected asset uploader.');
+      if (!existingProductId || !isManagedPrivatePath(item.object_path, existingProductId)) {
+        throw new Error('Private delivery object paths must belong to this product. Upload the file through its delivery row.');
       }
     }
+    if (deliveryItems && existingProductId) deliveryItems = await hydratePrivateDeliveryItems(admin, existingProductId, deliveryItems);
 
     if (!title || title.length > 180) throw new Error('A product title is required.');
     assertStoreSlug(slug);
@@ -321,11 +343,10 @@ export async function saveProduct(formData: FormData): Promise<void> {
     }
 
     revalidateStore();
-    if (previousSlug !== slug) redirect(`/admin/store/products/${productId}?saved=1`);
-    redirect(`/admin/store/products/${productId}?saved=1`);
+    return { ok: true, message: 'Product saved successfully.', redirectTo: `/admin/store/products/${productId}?saved=1` };
   } catch (error) {
     if (error && typeof error === 'object' && 'digest' in error && String(error.digest).startsWith('NEXT_REDIRECT')) throw error;
-    redirect(`/admin/store/products?error=${encodeURIComponent(errorMessage(error))}`);
+    return { ok: false, message: errorMessage(error) };
   }
 }
 

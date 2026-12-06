@@ -17,8 +17,8 @@ export async function POST(request: Request) {
     const mimeType = typeof body?.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : '';
     const sizeBytes = Number(body?.size_bytes);
 
-    if (!productId || !deliveryItemId || !Number.isInteger(sizeBytes) || sizeBytes < 1) {
-      return NextResponse.json({ error: 'A product, buyer-only delivery item and valid file size are required.' }, { status: 400 });
+    if (!productId || !Number.isInteger(sizeBytes) || sizeBytes < 1) {
+      return NextResponse.json({ error: 'A product and valid file size are required.' }, { status: 400 });
     }
     if (!PRIVATE_MIME.has(mimeType) || sizeBytes > MAX_PRIVATE_DELIVERY_BYTES) {
       return NextResponse.json({ error: 'File type or size is not allowed.' }, { status: 400 });
@@ -32,15 +32,17 @@ export async function POST(request: Request) {
     if (productError) throw productError;
     if (!product) return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
 
-    const { data: deliveryItem, error: deliveryError } = await admin
-      .from('store_product_delivery_items')
-      .select('id,product_id,item_type,access_mode')
-      .eq('id', deliveryItemId)
-      .eq('product_id', product.id)
-      .maybeSingle();
-    if (deliveryError) throw deliveryError;
-    if (!deliveryItem || deliveryItem.item_type !== 'file' || deliveryItem.access_mode !== 'buyer_only') {
-      return NextResponse.json({ error: 'The delivery item must be a buyer-only file owned by this product.' }, { status: 400 });
+    if (deliveryItemId) {
+      const { data: deliveryItem, error: deliveryError } = await admin
+        .from('store_product_delivery_items')
+        .select('id,product_id,item_type,access_mode')
+        .eq('id', deliveryItemId)
+        .eq('product_id', product.id)
+        .maybeSingle();
+      if (deliveryError) throw deliveryError;
+      if (!deliveryItem || deliveryItem.item_type !== 'file' || deliveryItem.access_mode !== 'buyer_only') {
+        return NextResponse.json({ error: 'The delivery item must be a buyer-only file owned by this product.' }, { status: 400 });
+      }
     }
 
     const configuredPrivateBucket = process.env.STORE_PRIVATE_BUCKET ?? PRIVATE_BUCKET;
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
     const uploadIntent = createAssetUploadIntent({
       bucket: PRIVATE_BUCKET,
       productId: product.id,
-      deliveryItemId: deliveryItem.id,
+      deliveryItemId,
       path,
       mimeType,
       sizeBytes,

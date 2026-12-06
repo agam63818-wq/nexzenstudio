@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireCatalogAdmin, revalidateStore } from '@/lib/store/admin';
+import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
 import { isStoreCatalogAdminEnabled, storeCatalogAdminDisabledResponse } from '@/lib/store/feature';
 import { verifyAssetUploadIntent } from '@/lib/store/asset-upload-intent';
@@ -33,15 +33,17 @@ export async function POST(request: Request) {
     if (productError) throw productError;
     if (!product) return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
 
-    const { data: deliveryItem, error: deliveryError } = await admin
-      .from('store_product_delivery_items')
-      .select('id,product_id,item_type,access_mode,object_path')
-      .eq('id', intent.deliveryItemId)
-      .eq('product_id', product.id)
-      .maybeSingle();
-    if (deliveryError) throw deliveryError;
-    if (!deliveryItem || deliveryItem.item_type !== 'file' || deliveryItem.access_mode !== 'buyer_only') {
-      return NextResponse.json({ error: 'The delivery item is no longer a buyer-only file owned by this product.' }, { status: 400 });
+    if (intent.deliveryItemId) {
+      const { data: deliveryItem, error: deliveryError } = await admin
+        .from('store_product_delivery_items')
+        .select('id,product_id,item_type,access_mode')
+        .eq('id', intent.deliveryItemId)
+        .eq('product_id', product.id)
+        .maybeSingle();
+      if (deliveryError) throw deliveryError;
+      if (!deliveryItem || deliveryItem.item_type !== 'file' || deliveryItem.access_mode !== 'buyer_only') {
+        return NextResponse.json({ error: 'The delivery item is no longer a buyer-only file owned by this product.' }, { status: 400 });
+      }
     }
 
     const { data: objectInfo, error: objectInfoError } = await admin.storage.from(PRIVATE_BUCKET).info(intent.path);
@@ -56,38 +58,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The uploaded object failed the private MIME or size verification.' }, { status: 400 });
     }
 
-    const { data: updatedItem, error: updateError } = await admin
-      .from('store_product_delivery_items')
-      .update({ object_path: intent.path, mime_type: actualMime, size_bytes: actualSize })
-      .eq('id', deliveryItem.id)
-      .eq('product_id', product.id)
-      .eq('access_mode', 'buyer_only')
-      .eq('item_type', 'file')
-      .select('id,object_path,mime_type,size_bytes')
-      .maybeSingle();
-    if (updateError) throw updateError;
-    if (!updatedItem) throw new Error('The delivery item changed before the upload could be recorded.');
-
+    // Completion only verifies the object. The product form carries the
+    // verified metadata into saveProduct, which validates it again immediately
+    // before replacing delivery rows. This keeps a failed form submission from
+    // mutating an existing delivery item behind the editor's back.
     cleanupUploadedObject = null;
-    const previousPath = deliveryItem.object_path;
-    if (previousPath && previousPath !== intent.path) {
-      if (isManagedProductPath(previousPath, product.id, 'private')) {
-        await admin.storage.from(PRIVATE_BUCKET).remove([previousPath]).catch((error) => {
-          console.warn('Previous private Store asset could not be removed:', error);
-        });
-      } else {
-        console.warn('Previous private Store asset path was outside the managed product prefix; it was not deleted.');
-      }
-    }
-
-    revalidateStore();
     return NextResponse.json({
       ok: true,
       bucket: PRIVATE_BUCKET,
       path: intent.path,
       mime_type: actualMime,
       size_bytes: actualSize,
-      delivery_item_id: updatedItem.id,
+      delivery_item_id: intent.deliveryItemId || null,
     }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (cleanupUploadedObject) await cleanupUploadedObject().catch(() => undefined);
