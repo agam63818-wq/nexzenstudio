@@ -50,6 +50,21 @@ The existing `STORE_GUEST_CLAIM_PEPPER` remains an unrelated server-only setting
 future/other guest-library claim functionality. It is not used to authorize this
 payment-only Test flow.
 
+## Rate-limit database dependency
+
+The Test routes use the existing HMAC-keyed `store_guest_claim_rate_limits` table
+and the service-role-only `store_consume_guest_claim_rate_limit(text, integer,
+integer)` RPC. Migration `0017_fix_guest_claim_rate_limit_clock.sql` repairs the
+function without changing its table, signature, limits, or permissions. The original
+function used `current_time` as a PL/pgSQL variable name; PostgreSQL resolved that
+token as its built-in `time without time zone` value when inserting into the
+`timestamptz` columns. The corrected function uses `v_now timestamptz`.
+
+The corresponding non-destructive migration `fix_guest_claim_rate_limit_clock` has
+been applied to the connected Supabase project. The RPC was exercised in a rolled-back
+transaction: attempts one through five returned `true`, and attempt six returned
+`false`, confirming that rate limiting remains active.
+
 ## Guest authorization boundary
 
 Every Test request performs all of the following on the server:
