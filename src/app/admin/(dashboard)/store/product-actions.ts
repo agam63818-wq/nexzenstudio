@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireCatalogAdmin, revalidateStore, formBoolean, formString, parseCsv, slugifyStore, assertStoreSlug, errorMessage } from '@/lib/store/admin';
@@ -174,8 +175,13 @@ async function readProductSnapshot(admin: SupabaseClient, productId: string): Pr
 }
 
 function insertableDeliveryRow(row: Record<string, unknown>, productId: string, sortOrder: number) {
+  // Do not rely on the database default here. Some existing Store deployments
+  // have the UUID column but reject an omitted/defaulted id, and an explicit
+  // null id must never be sent to PostgREST. Preserve trusted snapshot IDs;
+  // assign every new delivery row an application-generated UUID.
+  const id = typeof row.id === 'string' && row.id.trim() ? row.id : randomUUID();
   return {
-    ...(typeof row.id === 'string' ? { id: row.id } : {}),
+    id,
     product_id: productId,
     sort_order: sortOrder,
     item_type: row.item_type,
