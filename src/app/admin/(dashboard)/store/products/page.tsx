@@ -5,7 +5,7 @@ import { ProductManagerPreview } from '@/components/admin/store/product-manager-
 import { StoreActionNotice } from '@/components/admin/store/store-action-notice';
 import { LiveProductManager, type LiveProductRow } from '@/components/admin/store/live-product-manager';
 import { requireCatalogAdmin } from '@/lib/store/admin';
-import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
+import { getPublicAssetUrl, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
 async function getLiveProducts(): Promise<LiveProductRow[] | null> {
   try {
     const { adminClient } = await requireCatalogAdmin();
-    const { data, error } = await adminClient.from('store_products').select('id,slug,title,category,product_kind,price_paise,delivery_label,status').order('created_at', { ascending: false });
+    const { data, error } = await adminClient.from('store_products').select('id,slug,title,category,price_paise,cover_path,status').order('created_at', { ascending: false });
     if (error) throw error;
-    return (data ?? []) as LiveProductRow[];
+    return (data ?? []).map((product) => ({ ...product, cover_url: getPublicAssetUrl(product.cover_path) })) as LiveProductRow[];
   } catch (error) {
     console.warn('Store catalog is not available for the admin product list:', error);
     return null;

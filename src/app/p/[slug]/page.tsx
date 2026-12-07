@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Check, LockKeyhole, Sparkles } from 'lucide-react';
 import { DeliveryItemViewer } from '@/components/store/delivery-item-viewer';
+import { ProductPreviewGallery } from '@/components/store/product-preview-gallery';
 import { ProductCard } from '@/components/store/product-card';
 import { ShareProductButton } from '@/components/store/share-product-button';
 import { StoreEventTracker } from '@/components/store/store-event-tracker';
 import { ProductVisual } from '@/components/store/product-visual';
 import { StoreHeader } from '@/components/store/store-header';
-import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, getPublicProductFeatures, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
+import { getPublishedProductComponents, getPublishedStoreProduct, getPublishedStoreProducts, getPublicAssetUrl, getPublicDeliveryPreviews, getPublicProductFeatures, getPublicProductPreviewImages, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { MOCK_PRODUCTS, formatINR, getMockProduct } from '@/lib/store/mock-data';
 import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
@@ -37,7 +38,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const product = liveProduct === undefined && allowPreviewFallback ? getMockProduct(slug) : liveProduct;
   if (!product) return { title: 'Product not found', robots: { index: false, follow: false } };
   // A published product without a valid delivery configuration is not offered.
-  if (liveProduct && slug !== RAZORPAY_TEST_PRODUCT_SLUG && !(await isProductDeliverable(liveProduct).catch(() => false))) {
+  if (liveProduct && !(await isProductDeliverable(liveProduct).catch(() => false))) {
     return { title: 'Product not found', robots: { index: false, follow: false } };
   }
 
@@ -75,13 +76,14 @@ export default async function ProductPage({ params }: Params) {
   }
   const product = liveProduct === undefined && allowPreviewFallback ? getMockProduct(slug) : liveProduct;
   if (!product) notFound();
-  if (liveProduct && slug !== RAZORPAY_TEST_PRODUCT_SLUG && !(await isProductDeliverable(liveProduct).catch(() => false))) notFound();
+  if (liveProduct && !(await isProductDeliverable(liveProduct).catch(() => false))) notFound();
 
   const isLiveProduct = 'short_description' in product;
   const previewItems = isLiveProduct ? await getPublicDeliveryPreviews(product.id).catch(() => []) : [];
+  const previewImages = isLiveProduct ? await getPublicProductPreviewImages(product.id).catch(() => []) : [];
   const features = isLiveProduct ? await getPublicProductFeatures(product.id).catch(() => []) : [];
   const bundleComponents = isLiveProduct ? await getPublishedProductComponents(product.id).catch(() => []) : [];
-  const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path), features, bundleComponents) : product;
+  const displayProduct: MockProduct = isLiveProduct ? storeProductToMockProduct(product, previewItems.map((item) => item.title), getPublicAssetUrl(product.cover_path), features, bundleComponents, previewImages) : product;
   const testModeEligible = !purchasesEnabled && isLiveProduct && slug === RAZORPAY_TEST_PRODUCT_SLUG && displayProduct.pricePaise === 6000 && isTestPaymentEnabled();
   const relatedCatalog = isLiveProduct
     ? (await filterProductsWithValidDelivery(await getPublishedStoreProducts()).catch(() => [])).map((item) => storeProductToMockProduct(item, undefined, getPublicAssetUrl(item.cover_path)))
@@ -173,6 +175,8 @@ export default async function ProductPage({ params }: Params) {
             </div>
           </div>
         </div>
+
+        <ProductPreviewGallery images={displayProduct.previewImages} />
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.85fr]">
           <section className="rounded-[2rem] border border-white/10 bg-white/[0.025] p-6 sm:p-8">

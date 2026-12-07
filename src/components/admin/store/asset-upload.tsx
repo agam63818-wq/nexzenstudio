@@ -37,7 +37,7 @@ export function StoreAssetUpload({ productId }: { productId: string }) {
       body.set('file', file);
       const response = await fetch('/api/admin/store/assets', { method: 'POST', body });
       await readUploadResponse(response);
-      setMessage(`Uploaded safely to the public ${kind} asset.`);
+      setMessage(`Uploaded safely. Save the product to attach this ${kind} visual.`);
       setFile(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Upload failed.');

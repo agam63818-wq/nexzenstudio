@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     }
 
     const payment = await fetchRazorpayPayment(paymentId);
-    if (payment.order_id !== originalProviderOrderId || payment.status !== 'captured') {
+    if (payment.id !== paymentId || payment.order_id !== originalProviderOrderId || payment.status !== 'captured') {
       return NextResponse.json({ error: 'Payment is not captured for this order.' }, { status: 409 });
     }
     if (Number(payment.amount) !== Number(localOrder.total_paise) || payment.currency !== localOrder.currency) {

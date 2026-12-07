@@ -6,6 +6,8 @@ import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { sha256Hex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
 import { PRIVATE_BUCKET } from '@/lib/store/asset-policy';
+import { isManagedProductPath } from '@/lib/store/rules';
+import { isHttpsUrl } from '@/lib/store/url-policy';
 
 export const runtime = 'nodejs';
 
@@ -56,14 +58,14 @@ export async function GET(request: Request) {
     }).catch((analyticsError) => console.warn('Delivery analytics event was not recorded:', analyticsError));
 
     if (item.item_type === 'link' || item.item_type === 'embed') {
-      if (!item.external_url) return NextResponse.json({ error: 'This delivery link is not configured.' }, { status: 404 });
+      if (!item.external_url || !isHttpsUrl(item.external_url)) return NextResponse.json({ error: 'This delivery link is not a valid HTTPS URL.' }, { status: 404 });
       return NextResponse.redirect(item.external_url, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     if (item.item_type === 'text') {
       return NextResponse.json({ title: item.title, content: item.text_content ?? '' }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
-    if (!item.object_path) return NextResponse.json({ error: 'This delivery item is not downloadable.' }, { status: 404 });
-    if (!item.object_path.startsWith(`products/${item.product_id}/private/`) || item.object_path.includes('..') || item.object_path.startsWith('/')) {
+    if (item.item_type !== 'file' || !item.object_path) return NextResponse.json({ error: 'This delivery item is not downloadable.' }, { status: 404 });
+    if (!isManagedProductPath(item.object_path, item.product_id, 'private')) {
       throw new Error('Private delivery path is misconfigured.');
     }
 

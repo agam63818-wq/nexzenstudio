@@ -204,6 +204,7 @@ async function getServerCreatedProviderOrder(providerOrderId: string) {
 export async function verifyTestPayment(input: { providerOrderId: string; paymentId: string; signature: string }) {
   if (!isTestPaymentEnabled()) throw new Error('Razorpay Test checkout is not enabled.');
   if (!/^pay_[A-Za-z0-9]+$/.test(input.paymentId)) throw new Error('The Razorpay Test payment ID is invalid.');
+  if (!/^order_[A-Za-z0-9]+$/.test(input.providerOrderId)) throw new Error('The Razorpay Test order ID is invalid.');
   if (!/^[0-9a-f]{64}$/i.test(input.signature)) throw new Error('The Razorpay Test payment signature is invalid.');
   const order = await getServerCreatedProviderOrder(input.providerOrderId);
   const { keySecret } = getRazorpayConfig();

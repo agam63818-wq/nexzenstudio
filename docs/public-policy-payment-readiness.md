@@ -34,7 +34,7 @@ The public footer links to Shop, Company and Legal sections. No social-media pro
 - `npm run lint` — passed.
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed; Next reported its existing informational edge-runtime static-generation warning.
-- `node --test tests/*.mjs` — 55 passed, 5 skipped, 0 failed.
+- `node --test tests/*.mjs` — 82 passed, 5 skipped, 0 failed.
 - `git diff --check` — passed.
 - Local HTTP smoke checks against the existing local server returned the expected responses for `/contact`, `/refund-policy`, `/terms`, `/privacy` and `/store`; the public support address appeared on the policy/support surfaces. The disabled checkout API returned HTTP 503 with the Store-disabled response. This was an HTTP/render smoke check, not a browser screenshot or mobile-device verification.
 - No isolated Razorpay Test Mode transaction, refund, staging database fixture, private Storage upload or production payment was run.
@@ -90,12 +90,16 @@ The public draft currently uses this substance and is explicitly not final:
 
 ## Product-specific note
 
-The latest read-only Supabase check on 2026-12-03 for `kaggle-free-tpu-setup-guide` reports:
+The latest read-only Supabase check on 2026-12-03 for the approved product reports:
 
-- `status = published`, `price_paise = 6000`, `currency = INR`.
-- Delivery row: title `Kaggle Free TPU Setup Guide PDF`, `item_type = file`, `access_mode = public_preview`, `object_path = null`, `mime_type = application/pdf`, `size_bytes = 6422891`, with text content present.
-- The product’s matching Storage inventory contains only its public cover object under `store-public/products/<product-id>/public/...`; no product-scoped `store-private` object was found.
+- ID `2b0b81db-45d3-458b-ade8-7cd2258edb02`.
+- Slug `kaggle-free-tpu-setup-guide`.
+- Title `Kaggle Free TPU Setup Guide`.
+- `status = draft`, `published_at = null`, `price_paise = 6000`, `currency = INR`.
+- The existing description was read and matches the approved NexZen guide scope; it must be preserved through the admin form rather than rewritten from memory.
+- Approved source: Google Drive file `full_guide_master.pdf`, file ID `1R_-rC-WnwPQkCYUkhxOvjXsdjke-yC7T`, 6,422,891 bytes, modified 2026-11-19. The alternate Drive PDFs were not adopted as replacements.
+- Delivery row: title `Kaggle Free TPU Setup Guide PDF`, `item_type = file`, `access_mode = public_preview`, `object_path = null`, `mime_type = application/pdf`, `size_bytes = 6422891`, with text content present. This is not buyer delivery and is not a verified private object.
+- The product’s matching Storage inventory contains only its public cover object under `store-public/products/2b0b81db-45d3-458b-ade8-7cd2258edb02/public/...`; no product-scoped `store-private` object was found.
 - No buyer-only delivery item or product-linked private PDF was found. An unrelated private root object was intentionally not adopted.
-- The description covers Kaggle login/account verification, notebook creation, available TPU selection, live `free -h`, `lscpu`, `nproc`, Python CPU visibility and JAX/optional TensorFlow checks. It explicitly avoids promising 330 GB RAM, 96 CPU cores, fixed quotas, accelerator availability or performance.
 
-The public page must continue to show purchases and downloads as unavailable while the full Store gate is disabled. In addition, checkout now fails closed for a product without a valid buyer-only delivery and an existing, metadata-matching object in the exact private product prefix. The Kaggle row must be corrected through the authenticated admin/upload workflow before it can be treated as paid delivery: create a buyer-only file item, upload through the signed `store-private` workflow, verify the object metadata, and link that exact managed path. Do not adopt the orphaned object or expose the PDF through a public URL. This task does not perform direct production database or Storage writes.
+The public page must continue to show purchases and downloads as unavailable while the full Store gate is disabled. In addition, checkout now fails closed for a product without a valid buyer-only delivery and an existing, metadata-matching object in the exact private product prefix. The Kaggle row must be corrected through the authenticated admin/upload workflow before it can be treated as paid delivery: create a buyer-only file item, upload through the signed `store-private` workflow under `store-private/products/2b0b81db-45d3-458b-ade8-7cd2258edb02/private/<generated-file>`, verify the object metadata, and link that exact managed path. Do not adopt the orphaned object or expose the PDF through a public URL. This task does not perform direct production database or Storage writes.

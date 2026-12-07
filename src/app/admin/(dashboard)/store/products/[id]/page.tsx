@@ -4,19 +4,33 @@ import { ArrowLeft, Package, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { getMockProduct } from '@/lib/store/mock-data';
 import { requireCatalogAdmin } from '@/lib/store/admin';
-import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
+import { getPublicAssetUrl, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 import { StoreProductForm, type AdminProductFormValue } from '@/components/admin/store/product-form';
 import { ProductEditorPreview } from '@/components/admin/store/product-editor-preview';
 import { StoreActionNotice } from '@/components/admin/store/store-action-notice';
-import { StoreAssetUpload } from '@/components/admin/store/asset-upload';
 
 import { StoreDisabledState } from '@/components/store/store-status-state';
 import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
+import { isHttpsUrl } from '@/lib/store/url-policy';
 interface Params { params: Promise<{ id: string }> }
 
 export const metadata: Metadata = { title: 'Edit Store Product', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
+
+const PRODUCT_IMAGE_MARKER = '__nexzen_product_image__:';
+
+function splitProductImages(rows: Array<Record<string, unknown>>) {
+  return rows.flatMap((row) => {
+    if (row.access_mode !== 'public_preview' || typeof row.description !== 'string' || !row.description.startsWith(PRODUCT_IMAGE_MARKER) || typeof row.external_url !== 'string' || !isHttpsUrl(row.external_url)) return [];
+    try {
+      const metadata = JSON.parse(row.description.slice(PRODUCT_IMAGE_MARKER.length)) as { path?: string | null; alt?: string | null };
+      return [{ path: metadata.path ?? null, url: row.external_url, alt: metadata.alt ?? '', title: row.title }];
+    } catch {
+      return [];
+    }
+  });
+}
 
 async function getLiveProduct(id: string): Promise<AdminProductFormValue | null> {
   try {
@@ -57,11 +71,13 @@ async function getLiveProduct(id: string): Promise<AdminProductFormValue | null>
       tags: product.tags ?? [],
       features: (features ?? []).map((feature) => feature.label),
       cover_path: product.cover_path,
+      cover_url: getPublicAssetUrl(product.cover_path),
       social_image_path: product.social_image_path,
+      preview_images: splitProductImages((delivery ?? []) as Array<Record<string, unknown>>),
       seo_title: product.seo_title,
       seo_description: product.seo_description,
       status: product.status,
-      delivery_items: delivery ?? [],
+      delivery_items: (delivery ?? []).filter((item) => item.access_mode === 'buyer_only' && !(typeof item.description === 'string' && item.description.startsWith(PRODUCT_IMAGE_MARKER))),
       component_slugs: (components ?? []).flatMap((component) => { const slug = slugById.get(component.component_product_id); return slug ? [slug] : []; }),
     };
   } catch (error) {
@@ -96,7 +112,7 @@ export default async function EditStoreProductPage({ params, searchParams }: Par
       <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><div><p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple"><Package size={14} /> Product manager</p><h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Edit product</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Save a real catalog record, configure delivery items and keep publish/archive actions separate.</p></div><span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${liveProduct ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-200' : 'border-white/10 bg-white/[0.04] text-slate-500'}`}><Sparkles size={12} /> {liveProduct ? 'Live record' : 'Preview fallback'}</span></div>
       <StoreActionNotice status={saved === '1' ? 'saved' : undefined} />
       {liveProduct ? <StoreProductForm product={liveProduct} componentOptions={componentOptions} /> : mock ? <ProductEditorPreview product={mock} /> : null}
-      {liveProduct?.id && <StoreAssetUpload productId={liveProduct.id} />}
+
     </section>
   );
 }

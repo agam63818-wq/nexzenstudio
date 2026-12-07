@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import Image from 'next/image';
 import { Layers3, Palette, Sparkles, Zap } from 'lucide-react';
 import type { MockProduct, StoreAccent } from '@/lib/store/mock-data';
@@ -45,7 +46,7 @@ export function ProductVisual({ product, compact = false }: { product: MockProdu
       <div className={`absolute -right-12 -top-16 h-48 w-48 rounded-full ${accent.glow} blur-3xl`} />
       <div className={`absolute -bottom-24 -left-10 h-56 w-56 rounded-full ${accent.glow} opacity-60 blur-3xl`} />
       <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:34px_34px] opacity-50 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
-      {product.coverUrl && <Image src={product.coverUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover opacity-25 mix-blend-screen" />}
+      {product.coverUrl && (product.coverIsExternal ? <img src={product.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25 mix-blend-screen" /> : <Image src={product.coverUrl} alt="" fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover opacity-25 mix-blend-screen" />)}
 
       <div className="absolute inset-0 flex flex-col justify-between p-5 sm:p-6">
         <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.24em] text-white/55">

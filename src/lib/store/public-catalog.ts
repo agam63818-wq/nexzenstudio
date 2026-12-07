@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isManagedProductPath } from '@/lib/store/rules';
-import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_MIME } from '@/lib/store/asset-policy';
+import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 import {
   getPublishedStoreProducts,
   getPublicAssetUrl,
@@ -10,6 +10,7 @@ import {
   type StoreProductRecord,
 } from '@/lib/store/commerce';
 import { isPublicStoreEnabled } from '@/lib/store/feature';
+import { isHttpsUrl } from '@/lib/store/url-policy';
 import type { MockProduct } from '@/lib/store/mock-data';
 
 /**
@@ -21,9 +22,9 @@ import type { MockProduct } from '@/lib/store/mock-data';
  * product is safe to *show*: a product without a valid buyer-only delivery
  * configuration must not be presented as something a customer can buy.
  *
- * This mirrors the database-level part of `assertPurchasableDelivery` in
- * commerce.ts (managed private path, allowed MIME type, size limits, non-empty
- * text, valid http(s) links). It deliberately does not call Storage.
+ * This mirrors the database and Storage checks in `assertPurchasableDelivery`
+ * in commerce.ts (managed private path, allowed MIME type, size limits, verified
+ * object metadata, non-empty text and valid HTTPS links).
  */
 
 type DeliveryRow = {
@@ -37,12 +38,8 @@ type DeliveryRow = {
   size_bytes: number | string | null;
 };
 
-function isValidHttpUrl(value: unknown) {
-  try {
-    return ['http:', 'https:'].includes(new URL(String(value ?? '')).protocol);
-  } catch {
-    return false;
-  }
+function isValidBuyerUrl(value: unknown) {
+  return isHttpsUrl(value);
 }
 
 function isValidBuyerItem(item: DeliveryRow, productId: string) {
@@ -59,8 +56,21 @@ function isValidBuyerItem(item: DeliveryRow, productId: string) {
     );
   }
   if (item.item_type === 'text') return Boolean(item.text_content?.trim());
-  if (item.item_type === 'link' || item.item_type === 'embed') return isValidHttpUrl(item.external_url);
+  if (item.item_type === 'link' || item.item_type === 'embed') return isValidBuyerUrl(item.external_url);
   return false;
+}
+
+async function hasVerifiedPrivateObject(admin: ReturnType<typeof createAdminClient>, item: DeliveryRow) {
+  if (item.item_type !== 'file' || !item.object_path) return true;
+  try {
+    const { data, error } = await admin.storage.from(PRIVATE_BUCKET).info(item.object_path);
+    return !error
+      && Boolean(data)
+      && Number(data.size) === Number(item.size_bytes)
+      && String(data.contentType ?? '').trim().toLowerCase() === String(item.mime_type ?? '').trim().toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 /** Product ids (from `ids`) that have at least one buyer-only item and no invalid one. */
@@ -81,7 +91,9 @@ async function productIdsWithValidDelivery(ids: string[]) {
   }
   for (const id of ids) {
     const items = byProduct.get(id) ?? [];
-    if (items.length && items.every((item) => isValidBuyerItem(item, id))) valid.add(id);
+    if (!items.length || !items.every((item) => isValidBuyerItem(item, id))) continue;
+    const storageChecks = await Promise.all(items.map((item) => hasVerifiedPrivateObject(admin, item)));
+    if (storageChecks.every(Boolean)) valid.add(id);
   }
   return valid;
 }
