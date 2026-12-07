@@ -42,6 +42,8 @@ test('delivery management stays structured and validates private delivery before
   assert.match(actions, /Every buyer-only text item needs content/);
   assert.match(actions, /Every buyer-only link or embed needs a URL/);
   assert.match(actions, /assertProductCanRemainPublished/);
+  assert.match(actions, /import \{ randomUUID \} from 'node:crypto'/);
+  assert.match(actions, /const id = typeof row\.id === 'string' && row\.id\.trim\(\) \? row\.id : randomUUID\(\)/);
   assert.match(actions, /isManagedPrivatePath/);
   assert.match(actions, /removeStoragePrefix/);
   assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
