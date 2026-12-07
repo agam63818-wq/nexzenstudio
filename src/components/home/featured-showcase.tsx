@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+/* eslint-disable @next/next/no-img-element */
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, Zap } from 'lucide-react';
@@ -69,7 +70,9 @@ export function FeaturedShowcase({ products, className = '' }: { products: MockP
       <div key={product.id} className="mt-3 flex gap-4 animate-fade-in">
         <div className="relative h-[116px] w-[92px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-space-800">
           {product.coverUrl ? (
-            <Image src={product.coverUrl} alt={`Cover of ${product.title}`} fill sizes="92px" className="object-cover object-top" />
+            product.coverIsExternal
+              ? <img src={product.coverUrl} alt={`Cover of ${product.title}`} className="absolute inset-0 h-full w-full object-cover object-top" />
+              : <Image src={product.coverUrl} alt={`Cover of ${product.title}`} fill sizes="92px" className="object-cover object-top" />
           ) : (
             <span className="grid h-full w-full place-items-center text-neon-purple" aria-hidden="true"><FileText size={26} /></span>
           )}

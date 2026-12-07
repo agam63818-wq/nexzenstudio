@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { requireCatalogAdmin } from '@/lib/store/admin';
+import { isManagedProductPath } from '@/lib/store/rules';
 import { isStoreCatalogAdminEnabled, storeCatalogAdminDisabledResponse } from '@/lib/store/feature';
 import { createAssetUploadIntent } from '@/lib/store/asset-upload-intent';
 import { EXTENSIONS, MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
     if (configuredPrivateBucket !== PRIVATE_BUCKET) throw new Error('Private uploads must target the existing store-private bucket.');
 
     const path = `products/${product.id}/private/${randomUUID()}.${EXTENSIONS[mimeType]}`;
+    if (!isManagedProductPath(path, product.id, 'private')) throw new Error('Private upload path is outside the managed product prefix.');
     const { data: signedUpload, error: signedUploadError } = await admin
       .storage
       .from(PRIVATE_BUCKET)

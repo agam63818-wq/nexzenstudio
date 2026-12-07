@@ -1,5 +1,11 @@
 export type StoreAccent = 'violet' | 'cyan' | 'pink' | 'gold';
 
+export type StorePreviewImage = {
+  url: string;
+  alt?: string;
+  title?: string;
+};
+
 export interface MockProduct {
   id: string;
   slug: string;
@@ -19,8 +25,9 @@ export interface MockProduct {
   deliveryItems: string[];
   tags: string[];
   coverUrl?: string;
+  coverIsExternal?: boolean;
+  previewImages?: StorePreviewImage[];
   bundleComponents?: Array<{ slug: string; title: string }>;
-
 }
 
 export type MockSalesPageBlock =

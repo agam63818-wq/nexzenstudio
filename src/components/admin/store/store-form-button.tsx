@@ -10,9 +10,11 @@ type StoreFormButtonProps = {
   type?: 'submit' | 'button' | 'reset';
   formAction?: (formData: FormData) => void | Promise<void>;
   confirmMessage?: string;
+  name?: string;
+  value?: string;
 };
 
-export function StoreFormButton({ children, pendingLabel = 'Working…', className, type = 'submit', formAction, confirmMessage }: StoreFormButtonProps) {
+export function StoreFormButton({ children, pendingLabel = 'Working…', className, type = 'submit', formAction, confirmMessage, name, value }: StoreFormButtonProps) {
   const { pending } = useFormStatus();
-  return <button type={type} formAction={formAction} disabled={pending} aria-busy={pending} onClick={(event) => { if (confirmMessage && !window.confirm(confirmMessage)) event.preventDefault(); }} className={`${className ?? ''} disabled:cursor-wait disabled:opacity-50`}>{pending ? pendingLabel : children}</button>;
+  return <button type={type} name={name} value={value} formAction={formAction} disabled={pending} aria-busy={pending} onClick={(event) => { if (confirmMessage && !window.confirm(confirmMessage)) event.preventDefault(); }} className={`${className ?? ''} disabled:cursor-wait disabled:opacity-50`}>{pending ? pendingLabel : children}</button>;
 }

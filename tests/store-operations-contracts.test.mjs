@@ -36,7 +36,8 @@ test('delivery management stays structured and validates private delivery before
 
   assert.match(editor, /name="delivery_items_json"/);
   assert.match(editor, /Add delivery item/);
-  assert.match(editor, /Private object path/);
+  assert.match(editor, /Technical storage details are checked automatically and stay hidden/);
+  assert.doesNotMatch(editor, /Private object path/);
   assert.match(actions, /Every buyer-only file needs a private object path/);
   assert.match(actions, /Every buyer-only text item needs content/);
   assert.match(actions, /Every buyer-only link or embed needs a URL/);

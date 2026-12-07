@@ -31,16 +31,17 @@ test('catalog CRUD uses authenticated admin authorization and a server-only serv
   assert.match(salesActions, /export async function deleteSalesPage/);
 });
 
-test('catalog publishing does not require private delivery while full commerce retains its stricter policy', async () => {
+test('catalog publishing requires a verified buyer delivery while full commerce rechecks the same boundary', async () => {
   const actions = await source('src/app/admin/(dashboard)/store/product-actions.ts');
   const form = await source('src/components/admin/store/product-form.tsx');
 
   assert.match(actions, /if \(status === 'published'\)/);
   assert.match(actions, /assertProductCanRemainPublished/);
-  assert.match(actions, /requireBuyerDelivery: isStoreEnabled\(\)/);
+  assert.match(actions, /requireBuyerDelivery: true/);
   assert.match(actions, /Every buyer-only file needs a private object path/);
   assert.match(actions, /status, published_at/);
-  assert.match(form, /Restore as draft/);
+  assert.match(form, /Show on store/);
+  assert.match(form, /Hide from store/);
 });
 
 test('catalog-admin asset uploads use the existing managed Storage boundary without enabling checkout', async () => {
@@ -87,7 +88,10 @@ test('catalog-admin asset uploads use the existing managed Storage boundary with
   assert.match(editor, /size_bytes: String\(completed\.size_bytes\)/);
   assert.match(editor, /delivery_item_id: item\?\.id \?\? null/);
   assert.doesNotMatch(editor, /products\/guide\/file\.pdf/);
-  assert.match(productPage, /<StoreAssetUpload productId=\{liveProduct\.id\} \/>/);
+  const form = await source('src/components/admin/store/product-form.tsx');
+  assert.match(form, /ProductImagesEditor/);
+  assert.match(form, /DeliveryItemsEditor/);
+  assert.doesNotMatch(productPage, /StoreAssetUpload/);
 });
 
 test('saving a draft with a newly uploaded buyer-only file carries verified object metadata into the delivery row', async () => {
@@ -101,8 +105,9 @@ test('saving a draft with a newly uploaded buyer-only file carries verified obje
   assert.match(editor, /size_bytes: String\(completed\.size_bytes\)/);
   assert.match(actions, /if \(deliveryItems && existingProductId\) deliveryItems = await hydratePrivateDeliveryItems/);
   assert.match(actions, /admin\.storage\.from\(PRIVATE_BUCKET\)\.info\(item\.object_path\)/);
-  assert.match(actions, /status: 'draft', created_by: user\.id/);
-  assert.match(actions, /\.from\('store_product_delivery_items'\)\.insert\(deliveryItems\.map/);
+  assert.match(actions, /status: 'draft'/);
+  assert.match(actions, /created_by: user\.id/);
+  assert.match(actions, /\.from\('store_product_delivery_items'\)\.insert\(finalDeliveryRows\.map/);
   assert.match(form, /useActionState\(saveProduct/);
 });
 
@@ -110,9 +115,9 @@ test('saving an existing published product with a newly uploaded buyer-only file
   const actions = await source('src/app/admin/(dashboard)/store/product-actions.ts');
   const form = await source('src/components/admin/store/product-form.tsx');
 
-  assert.match(actions, /existingProduct\?\.status === 'published'/);
+  assert.match(actions, /existingProduct\.status === 'published'/);
   assert.match(actions, /await assertProductCanRemainPublished/);
-  assert.match(actions, /await assertDeliveryItemsPublishable\(admin, productId, deliveryItems/);
+  assert.match(actions, /await hydratePrivateDeliveryItems\(admin, existingProductId, deliveryItems\)/);
   assert.match(actions, /private object was not found/);
   assert.match(actions, /return \{ ok: false, message: errorMessage\(error\) \}/);
   assert.match(form, /role=\{saveState\.ok \? 'status' : 'alert'\}/);

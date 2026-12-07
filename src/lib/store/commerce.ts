@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { formatINR } from '@/lib/store/mock-data';
+import { formatINR, type StorePreviewImage } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { calculateCouponDiscount, isManagedProductPath } from '@/lib/store/rules';
@@ -13,6 +13,8 @@ import {
   RAZORPAY_TEST_PRODUCT_SLUG,
 } from '@/lib/store/razorpay';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
+import { isHttpsUrl } from '@/lib/store/url-policy';
+import { isProductImageMarker, parseProductImageMarker } from '@/lib/store/product-image';
 
 export { calculateCouponDiscount } from '@/lib/store/rules';
 export { getRazorpayConfig } from '@/lib/store/razorpay';
@@ -237,7 +239,30 @@ export async function getPublicDeliveryPreviews(productId: string) {
     .eq('access_mode', 'public_preview')
     .order('sort_order');
   if (error) throw error;
-  return data ?? [];
+  return (data ?? []).filter((item) => !isProductImageMarker(item.description) && (!item.external_url || isHttpsUrl(item.external_url)));
+}
+
+/** Public image rows are delivery records only for persistence compatibility.
+ * They are rendered as a gallery, never as buyer delivery items. */
+export async function getPublicProductPreviewImages(productId: string): Promise<StorePreviewImage[]> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from('store_product_delivery_items')
+    .select('title,description,external_url')
+    .eq('product_id', productId)
+    .eq('access_mode', 'public_preview')
+    .order('sort_order');
+  if (error) throw error;
+
+  return (data ?? []).flatMap((item) => {
+    const metadata = parseProductImageMarker(item.description);
+    if (!metadata) return [];
+    const managedPath = metadata.path && isManagedProductPath(metadata.path, productId, 'public') ? metadata.path : null;
+    const managedUrl = managedPath ? getPublicAssetUrl(managedPath) : null;
+    const externalUrl = isHttpsUrl(item.external_url) ? item.external_url : null;
+    const url = managedUrl ?? externalUrl;
+    return url ? [{ url, alt: metadata.alt ?? item.title, title: item.title }] : [];
+  });
 }
 
 export async function getPublicProductFeatures(productId: string) {
@@ -294,6 +319,9 @@ async function assertPurchasableDelivery(
 
   const byProduct = new Map<string, typeof deliveryItems>();
   for (const item of deliveryItems ?? []) {
+    if (item.external_url && !isHttpsUrl(item.external_url)) {
+      throw new Error('A delivery URL is not a valid HTTPS URL.');
+    }
     const current = byProduct.get(item.product_id) ?? [];
     current.push(item);
     byProduct.set(item.product_id, current);
@@ -328,8 +356,7 @@ async function assertPurchasableDelivery(
         if (!item.text_content?.trim()) throw new Error(`Product ${product.slug} has an empty buyer-only delivery item.`);
       } else if (item.item_type === 'link' || item.item_type === 'embed') {
         try {
-          const url = new URL(String(item.external_url ?? ''));
-          if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+          if (!isHttpsUrl(item.external_url)) throw new Error();
         } catch {
           throw new Error(`Product ${product.slug} has an invalid buyer-only delivery URL.`);
         }
@@ -342,11 +369,15 @@ async function assertPurchasableDelivery(
 
 export function getPublicAssetUrl(path: string | null) {
   if (!path) return null;
+  // HTTPS links are allowed for public visuals, but never for buyer delivery.
+  if (isHttpsUrl(path)) return path;
+  const rawPath = String(path);
+  if (!/^products\/[^/]+\/public\/[^/]+$/.test(rawPath) || rawPath.includes('..') || rawPath.startsWith('/')) return null;
   const admin = createAdminClient();
-  return admin.storage.from('store-public').getPublicUrl(path).data.publicUrl;
+  return admin.storage.from('store-public').getPublicUrl(rawPath).data.publicUrl;
 }
 
-export function storeProductToMockProduct(product: StoreProductRecord, previewTitles?: string[], coverUrl?: string | null, features?: string[], bundleComponents?: Array<{ slug: string; title: string }>) {
+export function storeProductToMockProduct(product: StoreProductRecord, previewTitles?: string[], coverUrl?: string | null, features?: string[], bundleComponents?: Array<{ slug: string; title: string }>, previewImages?: StorePreviewImage[]) {
   return {
     id: product.id,
     slug: product.slug,
@@ -366,6 +397,8 @@ export function storeProductToMockProduct(product: StoreProductRecord, previewTi
     deliveryItems: previewTitles?.length ? previewTitles : [product.delivery_label ?? 'Delivery details are shown on this page'],
     tags: product.tags ?? [],
     coverUrl: coverUrl ?? undefined,
+    coverIsExternal: isHttpsUrl(product.cover_path),
+    previewImages: previewImages ?? [],
     bundleComponents: bundleComponents?.length ? bundleComponents : undefined,
   };
 }
