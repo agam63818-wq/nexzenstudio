@@ -4,6 +4,7 @@ import './globals.css';
 import { Navbar } from '@/components/layout/navbar';
 import { Footer } from '@/components/layout/footer';
 import { ScrollProgress } from '@/components/ui/scroll-progress';
+import { AmbientBackdrop } from '@/components/three/ambient-backdrop';
 import {
   InAppBrowserNotice,
   HydrationBeacon,
@@ -103,9 +104,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <HydrationBeacon />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink">Skip to content</a>
+        <AmbientBackdrop />
         <ScrollProgress />
         <Navbar />
-        <main id="main-content">{children}</main>
+        <main id="main-content" className="relative z-10">{children}</main>
         <Footer />
       </body>
     </html>

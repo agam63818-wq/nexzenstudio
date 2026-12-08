@@ -8,9 +8,9 @@ const FAQ = [
 
 export function Faq() {
   return (
-    <div className="mt-8 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface/50">
+    <div className="mt-8 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface/55 backdrop-blur-md">
       {FAQ.map(({ q, a }, i) => (
-        <details key={q} className="group px-5 py-1 sm:px-6">
+        <details key={q} className="group px-5 py-1 transition-colors hover:bg-white/[0.02] sm:px-6">
           <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 py-4 text-[15px] font-medium text-fg marker:hidden [&::-webkit-details-marker]:hidden">
             <span className="flex items-start gap-3">
               <span className="mt-0.5 font-mono text-[10.5px] tabular text-muted/50">0{i + 1}</span>

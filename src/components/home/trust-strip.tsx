@@ -11,15 +11,17 @@ const CHIPS = [
 /** Trust strip: only true, linkable statements (no fake stats). */
 export function TrustStrip() {
   return (
-    <div className="relative border-y border-line bg-surface/50">
+    <div className="relative border-y border-line bg-surface/45 backdrop-blur-md">
       <ul className="mx-auto grid max-w-7xl grid-cols-2 divide-line px-5 sm:px-6 md:grid-cols-4 md:divide-x md:px-8">
         {CHIPS.map(({ label, href, Icon }) => (
           <li key={label}>
             <Link
               href={href}
-              className="flex min-h-[58px] items-center gap-2.5 py-3 pr-3 text-[12.5px] font-medium text-muted transition-colors hover:text-fg md:justify-center"
+              className="group flex min-h-[58px] items-center gap-2.5 py-3 pr-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-white/[0.025] hover:text-fg md:justify-center md:px-3"
             >
-              <Icon size={15} className="shrink-0 text-violet-300" aria-hidden="true" />
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-white/[0.04] text-violet-300 transition-colors group-hover:border-violet-400/35 group-hover:text-cyan-300">
+                <Icon size={14} aria-hidden="true" />
+              </span>
               <span className="leading-tight">{label}</span>
             </Link>
           </li>

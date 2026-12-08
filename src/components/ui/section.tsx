@@ -22,8 +22,8 @@ export function Section({
 }) {
   const body = container ? <Container size={size}>{children}</Container> : children;
   return (
-    <section id={id} aria-labelledby={labelledBy} className={cn('relative py-14 sm:py-20 lg:py-24', tone === 'surface' && 'bg-surface/60', className)}>
-      {tone === 'surface' && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-line" />}
+    <section id={id} aria-labelledby={labelledBy} className={cn('relative py-14 sm:py-20 lg:py-24', tone === 'surface' && 'bg-surface/45 backdrop-blur-[2px]', className)}>
+      {tone === 'surface' && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/12 to-transparent" />}
       {body}
     </section>
   );

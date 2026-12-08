@@ -97,9 +97,18 @@ export function HeroPortrait() {
       </div>
 
       {/* True statements only. Float on desktop, static on mobile / reduced motion. */}
-      <span className="nz-chip nz-chip-1">PDF guides</span>
-      <span className="nz-chip nz-chip-2">Step-by-step</span>
-      <span className="nz-chip nz-chip-3">Instant private delivery</span>
+      <span className="nz-chip nz-chip-1">
+        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" aria-hidden="true" />
+        PDF guides
+      </span>
+      <span className="nz-chip nz-chip-2">
+        <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" aria-hidden="true" />
+        Step-by-step
+      </span>
+      <span className="nz-chip nz-chip-3">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+        Instant private delivery
+      </span>
     </div>
   );
 }
