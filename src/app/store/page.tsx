@@ -1,15 +1,18 @@
-import Link from 'next/link';
-import { BadgeCheck, FileText, ShieldCheck } from 'lucide-react';
+import type { Metadata } from 'next';
+import { BadgeCheck, FileText, ShieldCheck, Zap } from 'lucide-react';
 import { MOCK_PRODUCTS } from '@/lib/store/mock-data';
 import { getPublishedStoreProducts, getPublicAssetUrl, getStoreDataDiagnostic, isStorePreviewFallbackAllowed, storeProductToMockProduct } from '@/lib/store/commerce';
 import { StoreCatalogBrowser } from '@/components/store/store-catalog-browser';
 import { StoreHeader } from '@/components/store/store-header';
 import { StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
 import { isPublicStoreEnabled, isStoreEnabled } from '@/lib/store/feature';
-import { publicPageMetadata, absoluteSiteUrl } from '@/lib/public-metadata';
+import { publicPageMetadata } from '@/lib/public-metadata';
 import { filterProductsWithValidDelivery } from '@/lib/store/public-catalog';
+import { PageHero } from '@/components/ui/page-hero';
+import { Container } from '@/components/ui/container';
+import { Reveal } from '@/components/ui/reveal';
 
-export function generateMetadata() {
+export function generateMetadata(): Metadata {
   const pageMetadata = publicPageMetadata({
     title: 'Digital Store',
     description: 'Browse practical digital guides and downloadable learning resources from NexZen Studio. Prices in INR, secure Razorpay checkout and instant digital delivery.',
@@ -19,6 +22,13 @@ export function generateMetadata() {
 }
 
 export const dynamic = 'force-dynamic';
+
+const GUARANTEES = [
+  { Icon: FileText, title: 'What is inside, up front', body: 'Format, contents and requirements are listed before checkout.' },
+  { Icon: Zap, title: 'Delivered on verification', body: 'Files unlock in My Library the moment payment is verified.' },
+  { Icon: ShieldCheck, title: 'Razorpay handles payment', body: 'Card and UPI details never touch NexZen Studio servers.' },
+  { Icon: BadgeCheck, title: 'Policies are published', body: 'Refund and delivery terms are linked from every product page.' },
+] as const;
 
 export default async function StorePage({ searchParams }: { searchParams?: Promise<{ category?: string | string[] }> }) {
   const rawCategory = (await searchParams)?.category;
@@ -41,35 +51,37 @@ export default async function StorePage({ searchParams }: { searchParams?: Promi
   const usingPreviewCatalog = liveProducts === null;
 
   return (
-    <section className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[42rem] bg-[radial-gradient(ellipse_70%_55%_at_65%_0%,rgba(79,142,247,0.13),transparent_70%),radial-gradient(ellipse_55%_45%_at_10%_15%,rgba(155,109,255,0.12),transparent_70%)]" />
-      <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
-        <nav aria-label="Breadcrumb" className="mb-4 text-sm text-slate-300">
-          <ol className="flex items-center gap-2">
-            <li><Link href="/" className="hover:text-white">Home</Link></li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-white">Store</li>
-          </ol>
-        </nav>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: absoluteSiteUrl('/') }, { '@type': 'ListItem', position: 2, name: 'Store', item: absoluteSiteUrl('/store') }] }).replace(/</g, '\\u003c') }} />
-        <StoreHeader purchasesEnabled={isStoreEnabled()} />
+    <>
+      <PageHero
+        badge="Digital store"
+        title="Guides you can actually finish."
+        highlight="actually finish."
+        description="Small catalog, serious documentation. Every product page lists what is included, the file format, the requirements and the price in INR before you pay."
+        breadcrumb={[{ label: 'Home', href: '/' }, { label: 'Store' }]}
+      />
 
+      <Container className="py-10 sm:py-14">
+        <div className="sr-only"><StoreHeader purchasesEnabled={isStoreEnabled()} /></div>
         <StoreCatalogBrowser products={products} usingPreviewCatalog={usingPreviewCatalog} initialCategory={initialCategory} />
+      </Container>
 
-        <section aria-label="How the store works" className="grid gap-4 py-16 sm:grid-cols-3 sm:py-20">
-          {[
-            { icon: FileText, title: 'Clear product details', body: 'Each product page lists what is included, the file format and the requirements.' },
-            { icon: ShieldCheck, title: 'Private access', body: 'Purchased files are opened from My Library through private, short-lived links.' },
-            { icon: BadgeCheck, title: 'Policies up front', body: 'Read the Refund and Delivery policies before you buy, or contact support with questions.' },
-          ].map(({ icon: Icon, title, body }) => (
-            <div key={title} className="rounded-2xl border border-white/10 bg-white/[0.025] p-5">
-              <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-neon-purple/10 text-neon-purple"><Icon size={18} /></span>
-              <h2 className="mt-4 font-semibold text-white">{title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-300">{body}</p>
-            </div>
-          ))}
-        </section>
+      <div className="border-t border-line bg-surface/50">
+        <Container className="py-14 sm:py-16">
+          <Reveal>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {GUARANTEES.map(({ Icon, title, body }) => (
+                <li key={title} className="flex gap-3.5">
+                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-white/[0.04] text-violet-200" aria-hidden="true"><Icon size={16} /></span>
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-fg">{title}</p>
+                    <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </Container>
       </div>
-    </section>
+    </>
   );
 }
