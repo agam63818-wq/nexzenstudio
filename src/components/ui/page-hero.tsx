@@ -51,7 +51,7 @@ export function PageHero({
           {badge && <Badge tone="violet" mono>{badge}</Badge>}
           <h1 className="mt-4 max-w-4xl font-display text-[2rem] font-semibold leading-[1.05] tracking-[-0.035em] text-fg sm:text-5xl lg:text-[3.75rem]">
             {before}
-            {after && <span className="text-gradient">{highlight}</span>}
+            {highlight ? <span className="text-gradient">{highlight}</span> : null}
             {after}
           </h1>
           {description && <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-[17px]">{description}</p>}
