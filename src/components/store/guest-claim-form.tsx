@@ -26,5 +26,28 @@ export function GuestClaimForm() {
     }
   }
 
-  return <form onSubmit={submit} className="mt-5 rounded-2xl border border-white/10 bg-black/10 p-5"><p className="text-sm font-semibold text-white">Purchased as a guest?</p><p className="mt-1 text-xs leading-relaxed text-slate-500">We will email a one-time link after verifying ownership of your purchase email.</p><div className="mt-4 flex flex-col gap-2 sm:flex-row"><input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="receipt email" className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-neon-cyan/40" /><button disabled={loading} className="tap-target rounded-xl bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/15 disabled:opacity-50">{loading ? 'Sending…' : 'Email my link'}</button></div>{message && <p role="status" className="mt-3 text-xs leading-relaxed text-slate-400">{message}</p>}</form>;
+  return (
+    <form onSubmit={submit} className="mt-6 rounded-2xl border border-line bg-white/[0.025] p-4 sm:p-5">
+      <p className="text-[13.5px] font-semibold text-fg">Purchased as a guest?</p>
+      <p className="mt-1 text-[11.5px] leading-relaxed text-muted">We email a one-time link once ownership of the purchase email is verified.</p>
+      <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="receipt email"
+          className="min-h-[46px] flex-1 rounded-xl border border-line bg-ink/50 px-3.5 text-[13px] text-fg outline-none transition placeholder:text-muted/50 focus:border-cyan-400/50"
+        />
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-white/[0.08] px-4 text-[12.5px] font-semibold text-fg transition hover:bg-white/[0.14] disabled:opacity-50"
+        >
+          {loading ? 'Sending…' : 'Email my link'}
+        </button>
+      </div>
+      {message && <p role="status" className="mt-3 text-[11.5px] leading-relaxed text-muted">{message}</p>}
+    </form>
+  );
 }

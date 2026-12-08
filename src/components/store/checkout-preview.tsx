@@ -4,5 +4,26 @@ import type { MockProduct } from '@/lib/store/mock-data';
 import { formatINR } from '@/lib/store/mock-data';
 
 export function CheckoutPreview({ product }: { product: MockProduct }) {
-  return <div className="rounded-[2rem] border border-amber-400/20 bg-space-900/80 p-6 shadow-glass-lg sm:p-8"><div className="inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200"><FlaskConical size={12} /> Safe preview checkout</div><h1 className="mt-4 font-display text-3xl font-black tracking-tight text-white">Unlock {product.title}</h1><p className="mt-3 text-sm leading-relaxed text-slate-400">This local preview shows the customer handoff without creating an order or contacting Razorpay. Staging checkout becomes available after the live catalog and Test Mode environment are configured.</p><div className="mt-6 flex items-center justify-between gap-4 border-y border-white/10 py-5"><span className="text-sm text-slate-400">One-time access</span><span className="font-display text-2xl font-black text-white">{formatINR(product.pricePaise)}</span></div><div className="mt-6 rounded-xl border border-amber-400/15 bg-amber-400/5 p-4 text-xs leading-relaxed text-amber-100/80"><LockKeyhole size={14} className="mb-2 text-amber-200" /> No payment data is collected in preview mode. Product price and access are still server-authoritative in staging.</div><div className="mt-6 flex flex-wrap gap-3"><Link href={`/p/${product.slug}`} className="tap-target inline-flex items-center justify-center rounded-full bg-neon-gradient px-5 text-sm font-bold text-white">Back to product</Link><Link href="/my-purchases" className="tap-target inline-flex items-center justify-center rounded-full border border-white/15 px-5 text-sm font-semibold text-slate-200">My library</Link></div></div>;
+  return (
+    <div className="rounded-card border border-amber-400/20 bg-surface/70 p-5 sm:p-7">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-amber-200">
+        <FlaskConical size={11} aria-hidden="true" /> Safe preview checkout
+      </span>
+      <h2 className="mt-4 font-display text-xl font-semibold leading-tight text-fg sm:text-2xl">Unlock {product.title}</h2>
+      <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">
+        This local preview shows the customer handoff without creating an order or contacting Razorpay. Staging checkout becomes available once the live catalog and Test Mode environment are configured.
+      </p>
+      <div className="mt-4 flex items-center justify-between gap-4 border-y border-line py-4">
+        <span className="text-[12.5px] text-muted">One-time access</span>
+        <span className="font-mono text-xl font-medium tabular text-fg">{formatINR(product.pricePaise)}</span>
+      </div>
+      <div className="mt-4 rounded-xl border border-amber-400/15 bg-amber-400/[0.05] p-3.5 text-[11.5px] leading-relaxed text-amber-100/80">
+        <LockKeyhole size={13} className="mb-1.5 text-amber-200" aria-hidden="true" /> No payment data is collected in preview mode. Price and access stay server-authoritative in staging.
+      </div>
+      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+        <Link href={`/p/${product.slug}`} className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-brand px-5 text-[13px] font-semibold text-white">Back to product</Link>
+        <Link href="/my-purchases" className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-line px-5 text-[13px] font-semibold text-fg">My library</Link>
+      </div>
+    </div>
+  );
 }
