@@ -1,12 +1,16 @@
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, CreditCard, FileText, LifeBuoy, ShieldCheck, Zap } from 'lucide-react';
 import type { Metadata } from 'next';
+import { ArrowRight, ArrowUpRight, BadgeCheck, CreditCard, FileText, LifeBuoy, ShieldCheck, Zap } from 'lucide-react';
 import { Hero } from '@/components/home/hero';
-import { FeaturedShowcase } from '@/components/home/featured-showcase';
-import { TrustChips } from '@/components/home/trust-chips';
+import { TrustStrip } from '@/components/home/trust-strip';
+import { ShowcaseRail } from '@/components/home/showcase-rail';
 import { DeliveryTimeline } from '@/components/home/delivery-timeline';
-import { ProductCard } from '@/components/store/product-card';
-import { SectionReveal } from '@/components/ui/section-reveal';
+import { Faq } from '@/components/home/faq';
+import { Container } from '@/components/ui/container';
+import { Section, SectionHead } from '@/components/ui/section';
+import { Reveal } from '@/components/ui/reveal';
+import { Marquee } from '@/components/ui/marquee';
+import { Badge } from '@/components/ui/badge';
 import { getHomepageCatalog } from '@/lib/store/public-catalog';
 import { getPublicSiteSettings } from '@/lib/public-settings';
 import { absoluteSiteUrl } from '@/lib/public-metadata';
@@ -14,7 +18,7 @@ import { absoluteSiteUrl } from '@/lib/public-metadata';
 export const dynamic = 'force-dynamic';
 
 const TITLE = 'NexZen Studio | Digital Guides & Downloadable Learning Resources';
-const DESCRIPTION = 'Practical digital guides, downloadable resources and curated learning materials from NexZen Studio. Secure Razorpay checkout and instant digital delivery to your My Library.';
+const DESCRIPTION = 'Practical digital guides, downloadable resources and curated learning material from NexZen Studio. Secure Razorpay checkout and instant digital delivery to your My Library.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -32,18 +36,10 @@ export const metadata: Metadata = {
 };
 
 const WHY = [
-  { Icon: FileText, title: 'Clear product pages', body: 'Every product page lists what is included, the file format, any requirements and the price in INR before you pay.' },
-  { Icon: CreditCard, title: 'Secure Razorpay checkout', body: 'Payments are completed on Razorpay. We never see or store your card or UPI details.' },
-  { Icon: Zap, title: 'Instant digital delivery', body: 'After payment is verified, your files are available in My Library. Nothing is shipped physically.' },
-  { Icon: BadgeCheck, title: 'Published refund policy', body: 'Our refund policy is available before you buy, so you know how to ask for help if something goes wrong.' },
-] as const;
-
-const FAQ = [
-  { q: 'What do I receive after buying?', a: 'Digital files or links, such as PDF guides and setup guides. Exactly what is included is listed on each product page.' },
-  { q: 'How do I access my purchase?', a: 'After payment is verified, open My Library. Files are opened through private links that are generated for your account.' },
-  { q: 'Is payment secure?', a: 'Yes. Payments are processed by Razorpay. The price is validated on our server before an order is created.' },
-  { q: 'Can I get a refund?', a: 'Please read the Refund Policy for the current terms. If you have a problem with a purchase, contact support and we will review it.' },
-  { q: 'Who do I contact for help?', a: 'Use the Contact page or email us. We reply to support requests by email.' },
+  { Icon: FileText, title: 'Written to be followed', body: 'Each guide is a step-by-step document, not a wall of theory. Every product page states what is inside before you pay.' },
+  { Icon: CreditCard, title: 'Razorpay checkout', body: 'Payments are handled by Razorpay. The price is re-checked on the server before an order exists, and card details never reach us.' },
+  { Icon: Zap, title: 'Instant delivery', body: 'The moment payment is verified, the files unlock in My Library. Nothing is shipped, nothing waits for an inbox.' },
+  { Icon: BadgeCheck, title: 'Policies before you buy', body: 'Refund and delivery terms are published and linked from every product page — read them before checkout, not after.' },
 ] as const;
 
 function categoriesFrom(products: Array<{ category: string }>) {
@@ -57,111 +53,134 @@ function categoriesFrom(products: Array<{ category: string }>) {
 
 export default async function HomePage() {
   const [{ products }, { supportEmail }] = await Promise.all([getHomepageCatalog(), getPublicSiteSettings()]);
-  const featured = products.slice(0, 3);
   const categories = categoriesFrom(products);
 
   return (
     <>
-      <Hero products={products} />
-      {/* Mobile/tablet: the showcase sits under the hero so the portrait stays above the fold. */}
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pt-6 md:px-8 lg:hidden">
-        <FeaturedShowcase products={products.slice(0, 6)} className="w-full max-w-md" />
-      </div>
-      <TrustChips />
+      <Hero productCount={products.length} />
+      <TrustStrip />
 
-      <section aria-labelledby="featured-products" className="mx-auto max-w-7xl px-4 py-16 md:px-8">
-        <SectionReveal>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neon-cyan">Digital Store</p>
-              <h2 id="featured-products" className="mt-2 font-display text-3xl font-bold text-white md:text-4xl">Featured products</h2>
-            </div>
-            <Link href="/store" className="tap-target inline-flex items-center gap-2 text-sm font-semibold text-neon-cyan hover:text-white">Browse the store <ArrowRight size={14} aria-hidden="true" /></Link>
-          </div>
-        </SectionReveal>
-        {featured.length > 0 ? (
-          <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {featured.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
-        ) : (
-          <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] p-8 text-center">
-            <p className="font-display text-lg font-semibold text-white">New digital resources are being added</p>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-300">Products appear here once they are published. Visit the store or contact us if you are looking for something specific.</p>
-          </div>
-        )}
-      </section>
-
+      {/* Categories: marquee on every screen, plus real, clickable links */}
       {categories.length > 0 && (
-        <section aria-labelledby="categories" className="mx-auto max-w-7xl px-4 pb-16 md:px-8">
-          <h2 id="categories" className="font-display text-3xl font-bold text-white md:text-4xl">Product categories</h2>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map(({ name, count }) => (
-              <li key={name}>
-                <Link href={`/store?category=${encodeURIComponent(name)}`} className="tap-target flex h-full flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-neon-purple/40 hover:bg-white/[0.07]">
-                  <span className="font-display text-lg font-semibold text-white">{name}</span>
-                  <span className="mt-1 text-sm text-slate-300">{count} {count === 1 ? 'product' : 'products'}</span>
-                </Link>
-              </li>
+        <div className="border-b border-line py-5">
+          <Marquee
+            items={categories.map(({ name, count }) => (
+              <Link key={name} href={`/store?category=${encodeURIComponent(name)}`} className="pointer-events-auto inline-flex items-center gap-2 font-display text-[15px] text-muted transition-colors hover:text-fg">
+                {name}
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted/50">{String(count).padStart(2, '0')}</span>
+              </Link>
             ))}
-          </ul>
-        </section>
+          />
+        </div>
       )}
 
-      <section aria-labelledby="why-nexzen" className="border-y border-white/10 bg-white/[0.02]">
-        <div className="mx-auto max-w-7xl px-4 py-16 md:px-8">
-          <h2 id="why-nexzen" className="font-display text-3xl font-bold text-white md:text-4xl">Why shop with NexZen Studio</h2>
-          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {WHY.map(({ Icon, title, body }) => (
-              <li key={title} className="rounded-2xl border border-white/10 bg-white/[0.035] p-6">
-                <Icon size={22} className="text-neon-cyan" aria-hidden="true" />
-                <h3 className="mt-4 font-display text-lg font-bold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">{body}</p>
-              </li>
-            ))}
-          </ul>
+      <Section labelledBy="featured-heading">
+        <Reveal>
+          <SectionHead
+            eyebrow="Inside the store"
+            title={<>Guides built for one job: <span className="text-gradient">getting you unstuck.</span></>}
+            body="A small, deliberate catalog. Each product page tells you the format, the requirements and the price in INR — before checkout."
+            action={
+              <Link href="/store" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-4 text-[13px] font-semibold text-fg transition hover:border-violet-400/40 hover:bg-white/[0.06]">
+                All products <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            }
+          />
+        </Reveal>
+        <div id="featured-heading" className="mt-10">
+          <ShowcaseRail products={products} />
         </div>
-      </section>
+      </Section>
 
-      <section aria-labelledby="how-delivery" className="mx-auto max-w-7xl px-4 py-16 md:px-8">
-        <h2 id="how-delivery" className="font-display text-3xl font-bold text-white md:text-4xl">How delivery works</h2>
-        <p className="mt-3 max-w-2xl text-slate-300">Three simple steps from choosing a product to opening your files.</p>
-        <DeliveryTimeline />
-        <p className="mt-6 text-sm text-slate-300">Details are in the <Link href="/delivery-policy" className="font-semibold text-neon-cyan underline-offset-4 hover:underline">Delivery Policy</Link>.</p>
-      </section>
-
-      <section aria-labelledby="support-info" className="mx-auto max-w-7xl px-4 pb-16 md:px-8">
-        <div className="grid gap-6 rounded-3xl border border-white/10 bg-gradient-to-br from-neon-purple/10 to-transparent p-8 md:grid-cols-[1.2fr_1fr] md:p-10">
-          <div>
-            <h2 id="support-info" className="font-display text-3xl font-bold text-white">Customer support</h2>
-            <p className="mt-3 max-w-xl text-slate-200">Questions about a product, your payment or your files? Write to us and we will help.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/contact" className="tap-target inline-flex items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-space-950 hover:bg-neon-cyan">Contact support <LifeBuoy size={15} aria-hidden="true" /></Link>
-              <Link href="/refund-policy" className="tap-target inline-flex items-center rounded-full border border-white/25 px-5 text-sm font-semibold text-white hover:bg-white/10">Refund Policy</Link>
-            </div>
-          </div>
-          <dl className="space-y-3 text-sm text-slate-200">
-            {supportEmail && (
-              <div><dt className="text-xs uppercase tracking-wider text-slate-400">Email</dt><dd><a className="font-semibold text-white hover:text-neon-cyan" href={`mailto:${supportEmail}`}>{supportEmail}</a></dd></div>
-            )}
-            <div><dt className="text-xs uppercase tracking-wider text-slate-400">Payments</dt><dd className="inline-flex items-center gap-2"><ShieldCheck size={14} className="text-neon-cyan" aria-hidden="true" /> Processed by Razorpay</dd></div>
-            <div><dt className="text-xs uppercase tracking-wider text-slate-400">Your purchases</dt><dd><Link href="/my-purchases" className="font-semibold text-white hover:text-neon-cyan">Open My Library</Link></dd></div>
-          </dl>
-        </div>
-      </section>
-
-      <section aria-labelledby="faq" className="mx-auto max-w-3xl px-4 pb-20 md:px-8">
-        <h2 id="faq" className="font-display text-3xl font-bold text-white md:text-4xl">Frequently asked questions</h2>
-        <div className="mt-6 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03]">
-          {FAQ.map(({ q, a }) => (
-            <details key={q} className="group p-5">
-              <summary className="tap-target flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-white">
-                {q}<span aria-hidden="true" className="text-neon-cyan transition group-open:rotate-45">+</span>
-              </summary>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">{a}</p>
-            </details>
+      <Section tone="surface" labelledBy="why-heading">
+        <Reveal>
+          <SectionHead
+            eyebrow="Why buy here"
+            title="No hype, no hidden steps."
+            body="Four promises we can actually keep, each one linkable to the page that explains it."
+          />
+        </Reveal>
+        <h2 id="why-heading" className="sr-only">Why shop with NexZen Studio</h2>
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {WHY.map(({ Icon, title, body }, i) => (
+            <Reveal as="li" key={title} delay={i * 0.06} className="edge flex h-full flex-col rounded-card bg-surface/70 p-6">
+              <span className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-white/[0.04] text-violet-200" aria-hidden="true">
+                <Icon size={18} />
+              </span>
+              <h3 className="mt-5 font-display text-[17px] font-semibold text-fg">{title}</h3>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{body}</p>
+            </Reveal>
           ))}
-        </div>
-      </section>
+        </ul>
+      </Section>
+
+      <Section labelledBy="delivery-heading">
+        <Reveal>
+          <SectionHead
+            eyebrow="Delivery"
+            title="Three steps, in this order."
+            body="From choosing a product to opening the file, nothing is ambiguous."
+          />
+        </Reveal>
+        <h2 id="delivery-heading" className="sr-only">How delivery works</h2>
+        <DeliveryTimeline />
+        <p className="mt-6 text-[13px] text-muted">
+          Full terms in the <Link href="/delivery-policy" className="font-medium text-fg/90 underline decoration-white/20 underline-offset-4 hover:decoration-cyan-300">Delivery Policy</Link>.
+        </p>
+      </Section>
+
+      {/* Support CTA */}
+      <Section className="pt-0" labelledBy="support-heading">
+        <Reveal className="edge relative overflow-hidden rounded-[26px] bg-surface/70 p-7 sm:p-10">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-violet-600/20 blur-[80px]" />
+          <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+            <div>
+              <Badge tone="cyan" mono>Customer support</Badge>
+              <h2 id="support-heading" className="mt-4 font-display text-[1.75rem] font-semibold leading-tight text-fg sm:text-4xl">
+                Stuck on a product, a payment or a download?
+              </h2>
+              <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-muted">
+                Write to us with the email you used and your order ID. We answer by email — no ticket ping-pong.
+              </p>
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <Link href="/contact" className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition hover:brightness-110">
+                  Contact support <LifeBuoy size={15} aria-hidden="true" />
+                </Link>
+                <Link href="/refund-policy" className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-line px-5 text-sm font-semibold text-fg transition hover:bg-white/[0.06]">
+                  Refund policy
+                </Link>
+              </div>
+            </div>
+            <dl className="grid gap-3 text-[13px] sm:grid-cols-2 lg:grid-cols-1">
+              {supportEmail && (
+                <div className="rounded-2xl border border-line bg-ink/40 p-4">
+                  <dt className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted/70">Email</dt>
+                  <dd className="mt-1.5 break-all font-medium text-fg"><a href={`mailto:${supportEmail}`} className="hover:text-cyan-300">{supportEmail}</a></dd>
+                </div>
+              )}
+              <div className="rounded-2xl border border-line bg-ink/40 p-4">
+                <dt className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted/70">Payments</dt>
+                <dd className="mt-1.5 inline-flex items-center gap-1.5 font-medium text-fg"><ShieldCheck size={14} className="text-cyan-300" aria-hidden="true" /> Processed by Razorpay</dd>
+              </div>
+              <div className="rounded-2xl border border-line bg-ink/40 p-4">
+                <dt className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted/70">Your files</dt>
+                <dd className="mt-1.5 font-medium text-fg"><Link href="/my-purchases" className="hover:text-cyan-300">Open My Library</Link></dd>
+              </div>
+            </dl>
+          </div>
+        </Reveal>
+      </Section>
+
+      <Section className="pt-0" size="narrow" labelledBy="faq-heading">
+        <Reveal>
+          <SectionHead eyebrow="FAQ" title="The questions people actually ask." />
+        </Reveal>
+        <h2 id="faq-heading" className="sr-only">Frequently asked questions</h2>
+        <Faq />
+        <p className="mt-8 text-center text-[13px] text-muted">
+          Still unsure? <Link href="/contact" className="font-medium text-fg/90 underline decoration-white/20 underline-offset-4 hover:decoration-cyan-300">Ask us directly</Link> before buying.
+        </p>
+      </Section>
     </>
   );
 }

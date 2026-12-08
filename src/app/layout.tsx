@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/layout/navbar';
 import { Footer } from '@/components/layout/footer';
@@ -11,12 +12,31 @@ import { absoluteSiteUrl } from '@/lib/public-metadata';
 import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 import { SITE_URL } from '@/lib/utils';
 
+const display = Bricolage_Grotesque({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-display',
+});
+const body = DM_Sans({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+});
+const mono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['400', '500'],
+  variable: '--font-mono',
+});
+
 const SITE_TITLE = 'NexZen Studio | Digital Guides & Downloadable Learning Resources';
 const SITE_DESCRIPTION =
   'NexZen Studio is a digital store for practical PDF guides, setup guides and downloadable learning resources, with secure Razorpay checkout and instant digital delivery.';
 
 export const viewport: Viewport = {
-  themeColor: '#080617',
+  themeColor: '#07080F',
 };
 
 export const metadata: Metadata = {
@@ -76,13 +96,13 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-dvh">
+    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
+      <body className="grain min-h-dvh bg-ink text-fg">
         {/* Must stay first in <body>: runs before paint, without React. */}
         <InAppBrowserNotice />
         <HydrationBeacon />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-space-950">Skip to content</a>
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink">Skip to content</a>
         <ScrollProgress />
         <Navbar />
         <main id="main-content">{children}</main>

@@ -5,18 +5,28 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Midnight Studio tokens
+        ink: '#07080F',
+        surface: '#0E1020',
+        raised: '#151833',
+        line: 'rgba(255,255,255,0.08)',
+        fg: '#F4F5FB',
+        muted: '#9AA0B8',
+        violet: { DEFAULT: '#8B5CF6', 300: '#C4B5FD', 400: '#A78BFA', 500: '#8B5CF6', 600: '#7C3AED' },
+        cyan: { DEFAULT: '#22D3EE', 300: '#67E8F9', 400: '#22D3EE', 500: '#06B6D4' },
+        // Legacy aliases (admin + older views) remapped onto the new palette
         space: {
-          950: '#03040d',
-          900: '#070818',
-          850: '#0c0d22',
-          800: '#10112e',
-          700: '#161838',
+          950: '#07080F',
+          900: '#0E1020',
+          850: '#121429',
+          800: '#151833',
+          700: '#1C2042',
         },
         neon: {
-          blue: '#4f8ef7',
-          purple: '#9b6dff',
-          magenta: '#e040fb',
-          cyan: '#00e5ff',
+          blue: '#6D7CF7',
+          purple: '#8B5CF6',
+          magenta: '#A78BFA',
+          cyan: '#22D3EE',
           pink: '#ff4081',
           gold: '#ffd740',
         },
@@ -28,26 +38,33 @@ const config: Config = {
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
       backgroundImage: {
         'neon-gradient':
-          'linear-gradient(135deg, #4f8ef7 0%, #9b6dff 45%, #e040fb 100%)',
+          'linear-gradient(120deg, #8B5CF6 0%, #22D3EE 100%)',
         'neon-gradient-r':
-          'linear-gradient(225deg, #4f8ef7 0%, #9b6dff 45%, #e040fb 100%)',
+          'linear-gradient(240deg, #8B5CF6 0%, #22D3EE 100%)',
+        'brand':
+          'linear-gradient(120deg, #8B5CF6 0%, #22D3EE 100%)',
         'aurora':
-          'linear-gradient(135deg, #00e5ff 0%, #4f8ef7 30%, #9b6dff 60%, #e040fb 100%)',
+          'linear-gradient(120deg, #22D3EE 0%, #8B5CF6 60%, #A78BFA 100%)',
         'card-shine':
           'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 60%)',
         'grid-pattern':
           'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
       },
+      borderRadius: {
+        card: '20px',
+      },
       backgroundSize: {
         'grid': '60px 60px',
       },
       boxShadow: {
-        'neon-sm': '0 0 12px rgba(155,109,255,0.4)',
-        'neon-md': '0 0 30px rgba(155,109,255,0.5)',
-        'neon-lg': '0 0 60px rgba(155,109,255,0.4), 0 0 120px rgba(79,142,247,0.2)',
+        'neon-sm': '0 6px 20px -6px rgba(139,92,246,0.55)',
+        'neon-md': '0 10px 30px -10px rgba(139,92,246,0.65)',
+        'neon-lg': '0 16px 50px -12px rgba(139,92,246,0.6), 0 0 80px -20px rgba(34,211,238,0.35)',
+        'lift': '0 24px 60px -24px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.06)',
         'neon-blue': '0 0 30px rgba(79,142,247,0.5)',
         'neon-magenta': '0 0 30px rgba(224,64,251,0.5)',
         'glass': '0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
