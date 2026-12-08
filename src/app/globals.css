@@ -61,10 +61,11 @@ body {
 
 ::selection { background: rgba(139, 92, 246, 0.35); color: #fff; }
 
+/* Keyboard-only focus ring. No border-radius here: elements keep their own
+   shape, so a pill link gets a pill ring instead of a square cyan box. */
 :focus-visible {
   outline: 2px solid var(--cyan);
-  outline-offset: 3px;
-  border-radius: 6px;
+  outline-offset: 2px;
 }
 
 /* ─── Typography helpers ─────────────────────────────────────────────── */
@@ -162,6 +163,112 @@ body {
     will-change: transform;
   }
   .aurora-sweep { display: none; }
+
+  /* ─── Owner portrait (hero visual) ─────────────────────────────────────
+     Source WebPs are RGBA cut-outs, so the figure stands on the page with no
+     card behind it. Every decorative layer below is radially masked, which
+     means there is never a visible rectangle edge. */
+  .nz-portrait-wrap {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  /* Soft violet→cyan glow. Masked with a radial gradient so it dissolves. */
+  .nz-portrait-glow {
+    position: absolute;
+    inset: 8% -12% 6% -12%;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(58% 54% at 52% 36%, rgba(139, 92, 246, 0.55), transparent 70%),
+      radial-gradient(48% 46% at 68% 60%, rgba(34, 211, 238, 0.32), transparent 72%);
+    filter: blur(46px);
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
+    opacity: 0.9;
+  }
+
+  /* Very faint ring / arc, also mask-faded at its own edge. */
+  .nz-portrait-ring {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    width: min(88%, 460px);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px solid rgba(167, 139, 250, 0.22);
+    pointer-events: none;
+    z-index: 0;
+    -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+  }
+  .nz-portrait-ring-2 {
+    width: min(112%, 600px);
+    border-color: rgba(34, 211, 238, 0.14);
+    opacity: 0.7;
+  }
+
+  .nz-portrait-parallax {
+    position: relative;
+    z-index: 1;
+    transform: translate3d(0, 0, 0);
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .nz-portrait-img {
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    height: auto;
+    user-select: none;
+    -webkit-user-drag: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 99%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 99%);
+  }
+
+  /* Floating glass chips with true statements only. */
+  .nz-chip {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(21, 24, 51, 0.72);
+    backdrop-filter: blur(10px);
+    color: #9aa0b8;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.9);
+  }
+  .nz-chip-1 { top: 14%; left: 0; }
+  .nz-chip-2 { top: 44%; right: -2%; }
+  .nz-chip-3 { bottom: 22%; left: 4%; }
+
+  /* Float only where it is cheap and welcome: desktop, real pointer, no reduce. */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .nz-portrait-parallax { will-change: transform; }
+    .nz-chip { animation: nz-chip-float 7s ease-in-out infinite; }
+    .nz-chip-2 { animation-delay: 1.4s; }
+    .nz-chip-3 { animation-delay: 2.8s; }
+  }
+
+  @keyframes nz-chip-float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-8px); }
+  }
 
   /* Film grain */
   .grain::after {
