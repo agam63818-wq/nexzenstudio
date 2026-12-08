@@ -68,8 +68,10 @@ export function Navbar() {
                   href={link.href}
                   aria-current={isActive(link.href) ? 'page' : undefined}
                   className={cn(
-                    'animated-underline relative inline-flex h-10 items-center rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-200',
-                    isActive(link.href) ? 'text-fg' : 'text-muted hover:text-fg',
+                    'relative inline-flex h-10 items-center rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-200',
+                    isActive(link.href)
+                      ? 'bg-white/[0.07] text-fg'
+                      : 'text-muted hover:bg-white/[0.04] hover:text-fg',
                   )}
                 >
                   {link.label}
@@ -149,13 +151,8 @@ export function Navbar() {
                 ))}
               </ul>
 
-              <Link
-                href="/store"
-                onClick={() => setOpen(false)}
-                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-brand text-sm font-semibold text-white"
-              >
-                Browse the store
-              </Link>
+              {/* The header already carries the "Browse store" button and the
+                  sheet lists Store, so no second full-width CTA here. */}
 
               <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.2em] text-muted/70">Legal</p>
               <ul className="mt-3 grid grid-cols-1 gap-1">
