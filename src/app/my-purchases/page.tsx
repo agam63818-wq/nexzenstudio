@@ -4,10 +4,13 @@ import { ArrowRight, Download, KeyRound, LockKeyhole } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getGuestCustomerFromSession } from '@/lib/store/guest';
-import { StoreHeader } from '@/components/store/store-header';
 import { GuestClaimForm } from '@/components/store/guest-claim-form';
 import { StoreDisabledState } from '@/components/store/store-status-state';
 import { isStoreEnabled } from '@/lib/store/feature';
+import { Container } from '@/components/ui/container';
+import { PageHero } from '@/components/ui/page-hero';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Badge } from '@/components/ui/badge';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,19 +87,109 @@ export default async function MyPurchasesPage() {
   const formatOrderAmount = (paise: number, currency: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(paise) / 100);
 
   return (
-    <section className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[36rem] bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(0,229,255,0.1),transparent_70%)]" />
-      <div className="relative mx-auto max-w-5xl px-4 py-8 md:px-8 md:py-12">
-        <StoreHeader compact />
-        <div className="mx-auto mt-10 max-w-4xl">
-          <div className="flex items-center gap-4"><div className="grid h-14 w-14 place-items-center rounded-2xl border border-neon-cyan/25 bg-neon-cyan/10 text-neon-cyan"><LockKeyhole size={24} /></div><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-neon-cyan">Private library</p><h1 className="mt-1 font-display text-3xl font-black tracking-tight text-white sm:text-4xl">Your purchased files.</h1></div></div>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400">Every download checks your current entitlement on the server and receives a short-lived private URL. Guest access is isolated to your verified claim session.</p>
+    <>
+      <PageHero
+        badge="Private library"
+        title="Your purchased files."
+        description="Every download re-checks your entitlement on the server and receives a short-lived private URL. Guest access is isolated to your verified claim session."
+      />
 
-          {hasError ? <div className="mt-8 rounded-[2rem] border border-red-400/20 bg-red-400/5 p-8 text-sm leading-relaxed text-red-100"><p className="font-semibold">We could not load your private library.</p><p className="mt-2 text-red-200/70">{library.error}</p><Link href="/my-purchases" className="mt-5 inline-flex tap-target items-center justify-center rounded-full border border-red-300/25 px-4 text-xs font-semibold text-red-100">Try again</Link></div> : hasLibrary ? <div className="mt-8 grid gap-5 md:grid-cols-2">{library.products.map((product) => <article key={product.id} className="rounded-[1.75rem] border border-white/10 bg-space-900/75 p-6 shadow-glass-lg"><div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neon-purple">Purchased product</p><h2 className="mt-2 font-display text-2xl font-bold text-white">{product.title}</h2><p className="mt-2 text-sm leading-relaxed text-slate-500">{product.short_description}</p></div><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-400/10 text-emerald-300"><KeyRound size={16} /></span></div><div className="mt-6 space-y-2">{product.delivery.map((item) => <a key={item.id} href={`/api/store/download?item=${encodeURIComponent(item.id)}`} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-200 transition hover:border-neon-cyan/30 hover:bg-neon-cyan/5"><span>{item.title}<span className="ml-2 text-[10px] uppercase tracking-wider text-slate-600">{item.item_type}</span></span><Download size={16} className="text-neon-cyan" /></a>)}</div>{product.status === 'published' ? <Link href={`/p/${product.slug}`} className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-white">View product <ArrowRight size={13} /></Link> : <span className="mt-5 inline-flex items-center gap-2 text-xs text-slate-600">Product archived · access preserved</span>}</article>)}</div> : <div className="mt-8 rounded-[2rem] border border-white/10 bg-space-900/70 p-8 shadow-glass-lg sm:p-12"><div className="max-w-xl"><p className="text-sm font-semibold text-white">{library.accessMode === 'guest' ? 'No active access found for this claim.' : 'Claim your guest library.'}</p><p className="mt-2 text-sm leading-relaxed text-slate-500">After a verified payment, your library appears here. If you checked out as a guest, request a secure email link using the address from your receipt.</p><div className="mt-6 flex flex-wrap gap-3"><Link href="/store" className="tap-target inline-flex items-center justify-center gap-2 rounded-full bg-neon-gradient px-5 text-sm font-bold text-white">Explore the store <ArrowRight size={15} /></Link><Link href="/auth/login?next=/my-purchases" className="tap-target inline-flex items-center justify-center gap-2 rounded-full border border-white/15 px-5 text-sm font-semibold text-slate-200">Sign in</Link></div><GuestClaimForm /></div></div>}
+      <Container size="narrow" className="pb-16 pt-8 sm:pt-10">
+        {hasError ? (
+          <EmptyState
+            tone="danger"
+            icon={<LockKeyhole size={19} />}
+            title="We could not load your private library"
+            body={library.error}
+            action={<Link href="/my-purchases" className="inline-flex min-h-[44px] items-center rounded-full border border-line px-5 text-[13px] font-semibold text-fg">Try again</Link>}
+          />
+        ) : hasLibrary ? (
+          <div className="grid gap-4">
+            {library.products.map((product) => (
+              <article key={product.id} className="rounded-card border border-line bg-surface/60 p-5 sm:p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300">Purchased product</p>
+                    <h2 className="mt-2 font-display text-xl font-semibold leading-tight text-fg sm:text-2xl">{product.title}</h2>
+                    {product.short_description && <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{product.short_description}</p>}
+                  </div>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-400/10 text-emerald-300" aria-hidden="true"><KeyRound size={15} /></span>
+                </div>
 
-          {library.orders.length > 0 && <section className="mt-10 rounded-2xl border border-white/10 bg-white/[0.025] p-5 sm:p-6"><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">Purchase history</p><div className="mt-4 divide-y divide-white/5">{library.orders.map((order) => <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><div><p className="font-mono text-xs text-slate-400">Order {order.id.slice(0, 8)}…</p><p className="mt-1 text-[11px] text-slate-600">{new Date(order.created_at).toLocaleString('en-IN')}</p></div><div className="flex items-center gap-3"><span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] capitalize text-slate-500">{order.status.replace('_', ' ')}</span><span className="font-display font-bold text-white">{formatOrderAmount(order.total_paise, order.currency)}</span></div></div>)}</div></section>}
-        </div>
-      </div>
-    </section>
+                {product.delivery.length > 0 && (
+                  <ul className="mt-4 space-y-2">
+                    {product.delivery.map((item) => (
+                      <li key={item.id}>
+                        <a
+                          href={`/api/store/download?item=${encodeURIComponent(item.id)}`}
+                          className="flex min-h-[50px] items-center justify-between gap-3 rounded-xl border border-line bg-white/[0.03] px-4 text-[13px] text-fg/90 transition hover:border-cyan-400/30 hover:bg-cyan-400/[0.06]"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate">{item.title}</span>
+                            <span className="mt-0.5 block font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted/60">{item.item_type}</span>
+                          </span>
+                          <Download size={15} className="shrink-0 text-cyan-300" aria-hidden="true" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {product.status === 'published' ? (
+                  <Link href={`/p/${product.slug}`} className="mt-4 inline-flex items-center gap-1 text-[12px] font-semibold text-muted transition hover:text-fg">
+                    View product <ArrowRight size={12} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <span className="mt-4 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted/60">Product archived · access preserved</span>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-card border border-line bg-surface/60 p-6 sm:p-10">
+            <div className="max-w-xl">
+              <p className="text-[14px] font-semibold text-fg">
+                {library.accessMode === 'guest' ? 'No active access found for this claim.' : 'Claim your guest library.'}
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                After a verified payment, your library appears here. If you checked out as a guest, request a secure email link using the address from your receipt.
+              </p>
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                <Link href="/store" className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-brand px-5 text-[13px] font-semibold text-white">
+                  Explore the store <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+                <Link href="/auth/login?next=/my-purchases" className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-line px-5 text-[13px] font-semibold text-fg">
+                  Sign in
+                </Link>
+              </div>
+              <GuestClaimForm />
+            </div>
+          </div>
+        )}
+
+        {library.orders.length > 0 && (
+          <section className="mt-8 rounded-card border border-line bg-surface/40 p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted/70">Purchase history</p>
+              <Badge tone="neutral" mono>{library.orders.length}</Badge>
+            </div>
+            <ul className="mt-3 divide-y divide-line">
+              {library.orders.map((order) => (
+                <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-mono text-[11px] text-muted">Order {order.id.slice(0, 8)}…</p>
+                    <p className="mt-0.5 text-[10.5px] text-muted/60">{new Date(order.created_at).toLocaleString('en-IN')}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Badge tone={order.status === 'captured' || order.status === 'paid' ? 'success' : 'neutral'} mono>{order.status.replace('_', ' ')}</Badge>
+                    <span className="font-mono text-[13px] tabular text-fg">{formatOrderAmount(order.total_paise, order.currency)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </Container>
+    </>
   );
 }
