@@ -31,9 +31,9 @@ export function ShareProductButton({ title }: { title: string }) {
       onClick={share}
       aria-label={message || `Share ${title}`}
       aria-live="polite"
-      className="tap-target inline-flex items-center gap-2 rounded-full border border-white/10 px-3 text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"
+      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line px-3.5 text-[12px] font-medium text-muted transition hover:bg-white/[0.06] hover:text-fg"
     >
-      <Share2 size={13} /> {message || 'Share product'}
+      <Share2 size={13} aria-hidden="true" /> {message || 'Share'}
     </button>
   );
 }
