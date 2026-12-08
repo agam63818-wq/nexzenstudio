@@ -200,16 +200,16 @@ body {
     aspect-ratio: 1;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    border: 1px solid rgba(167, 139, 250, 0.22);
+    border: 1px solid rgba(167, 139, 250, 0.14);
     pointer-events: none;
     z-index: 0;
-    -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
-    mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+    -webkit-mask-image: radial-gradient(closest-side, #000 58%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 58%, transparent 100%);
   }
   .nz-portrait-ring-2 {
     width: min(112%, 600px);
-    border-color: rgba(34, 211, 238, 0.14);
-    opacity: 0.7;
+    border-color: rgba(34, 211, 238, 0.09);
+    opacity: 0.55;
   }
 
   .nz-portrait-parallax {
@@ -238,20 +238,21 @@ body {
     z-index: 2;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
+    gap: 7px;
+    padding: 7px 13px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(21, 24, 51, 0.72);
-    backdrop-filter: blur(10px);
-    color: #9aa0b8;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(14, 16, 32, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(244, 245, 251, 0.88);
     font-family: var(--font-mono);
     font-size: 10.5px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     white-space: nowrap;
     pointer-events: none;
-    box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.9);
+    box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
   .nz-chip-1 { top: 14%; left: 0; }
   .nz-chip-2 { top: 44%; right: -2%; }

@@ -40,7 +40,7 @@ export function ScrollProgress() {
       aria-hidden="true"
       className="pointer-events-none fixed left-0 top-0 z-[9999] h-[2px] w-full origin-left"
       style={{
-        background: 'linear-gradient(90deg, #4f8ef7, #9b6dff, #e040fb)',
+        background: 'linear-gradient(90deg, #8b5cf6, #a78bfa, #22d3ee)',
         transform: 'scaleX(0)',
       }}
       ref={barRef}

@@ -24,7 +24,7 @@ export async function Footer() {
   const email = supportEmail ?? OFFICIAL_SUPPORT_EMAIL;
 
   return (
-    <footer className="relative mt-8 overflow-hidden border-t border-line">
+    <footer className="relative z-10 mt-8 overflow-hidden border-t border-line bg-ink/75 backdrop-blur-md">
       <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-violet-600/10 blur-[90px]" />
       <div className="relative mx-auto max-w-7xl px-5 py-14 sm:px-6 md:px-8 md:py-20">
         <div className="grid gap-12 md:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))] md:gap-8">

@@ -4,11 +4,11 @@ import { motion, useReducedMotion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { EASE, DUR } from '@/lib/motion';
 
-/** Scroll reveal. Animates transform+opacity only, once, respects reduced motion. */
+/** Scroll reveal. Transform-only from visible default, once, respects reduced motion. */
 export function Reveal({
   children,
   delay = 0,
-  y = 18,
+  y = 14,
   className,
   as = 'div',
 }: {
@@ -23,8 +23,8 @@ export function Reveal({
   return (
     <Comp
       className={className}
-      initial={reduce ? false : { opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={reduce ? false : { y }}
+      whileInView={{ y: 0 }}
       viewport={{ once: true, margin: '-60px' }}
       transition={{ duration: DUR.base, delay: reduce ? 0 : delay, ease: EASE }}
     >

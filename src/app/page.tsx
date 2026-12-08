@@ -103,8 +103,8 @@ export default async function HomePage() {
         <h2 id="why-heading" className="sr-only">Why shop with NexZen Studio</h2>
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {WHY.map(({ Icon, title, body }, i) => (
-            <Reveal as="li" key={title} delay={i * 0.06} className="edge flex h-full flex-col rounded-card bg-surface/70 p-6">
-              <span className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-white/[0.04] text-violet-200" aria-hidden="true">
+            <Reveal as="li" key={title} delay={i * 0.06} className="edge group flex h-full flex-col rounded-card bg-surface/70 p-6 backdrop-blur-md transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_60px_-32px_rgba(139,92,246,0.4)]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-white/[0.04] text-violet-200 transition-colors group-hover:border-violet-400/35 group-hover:text-cyan-300" aria-hidden="true">
                 <Icon size={18} />
               </span>
               <h3 className="mt-5 font-display text-[17px] font-semibold text-fg">{title}</h3>
@@ -131,7 +131,7 @@ export default async function HomePage() {
 
       {/* Support CTA */}
       <Section className="pt-0" labelledBy="support-heading">
-        <Reveal className="edge relative overflow-hidden rounded-[26px] bg-surface/70 p-7 sm:p-10">
+        <Reveal className="edge relative overflow-hidden rounded-[26px] bg-surface/70 p-7 backdrop-blur-md sm:p-10">
           <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-violet-600/20 blur-[80px]" />
           <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
             <div>
