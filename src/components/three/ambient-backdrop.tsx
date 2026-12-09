@@ -16,10 +16,10 @@ const AuroraBackdropScene = dynamic(
   { ssr: false, loading: () => null },
 );
 
-const MEDIA_QUERY = '(min-width: 768px) and (prefers-reduced-motion: no-preference)';
+const MEDIA_QUERY = '(prefers-reduced-motion: no-preference)';
 
-// Start fetching the 3D scene chunk immediately on eligible desktop/tablet viewports
-// so it paints on first hydration, while mobile / reduced-motion never downloads it.
+// Start fetching the 3D scene chunk immediately when motion is allowed
+// so it paints cleanly on desktop and mobile alike.
 if (typeof window !== 'undefined' && window.matchMedia(MEDIA_QUERY).matches) {
   void import('@/components/three/aurora-backdrop-scene');
 }
@@ -63,8 +63,8 @@ class CanvasErrorBoundary extends Component<
 /**
  * Full-viewport fixed 3D studio backdrop.
  * - Mounted once in RootLayout (single WebGL context, zero navigation flicker).
- * - Desktop & tablet with reduced-motion off: renders volumetric GLSL aurora + depth bokeh.
- * - Mobile / reduced-motion / no-WebGL: renders zero WebGL overhead; CSS .aurora fallback remains.
+ * - Uses adaptive quality (`high` on desktop, lightweight `low` tier on mobile/phones).
+ * - Reduced-motion / no-WebGL: renders zero WebGL overhead; CSS .aurora fallback remains.
  * - Strictly pointer-events-none behind page content.
  */
 export function AmbientBackdrop() {

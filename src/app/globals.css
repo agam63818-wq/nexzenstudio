@@ -258,12 +258,15 @@ body {
   .nz-chip-2 { top: 44%; right: -2%; }
   .nz-chip-3 { bottom: 22%; left: 4%; }
 
-  /* Float only where it is cheap and welcome: desktop, real pointer, no reduce. */
-  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .nz-portrait-parallax { will-change: transform; }
+  @media (prefers-reduced-motion: no-preference) {
     .nz-chip { animation: nz-chip-float 7s ease-in-out infinite; }
     .nz-chip-2 { animation-delay: 1.4s; }
     .nz-chip-3 { animation-delay: 2.8s; }
+  }
+
+  /* Parallax hint only where real pointer is active. */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .nz-portrait-parallax { will-change: transform; }
   }
 
   @keyframes nz-chip-float {
