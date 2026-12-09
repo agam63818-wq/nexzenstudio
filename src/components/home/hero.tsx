@@ -12,8 +12,8 @@ export function Hero({ productCount }: { productCount: number }) {
       className="relative overflow-hidden pb-14 sm:pb-20 lg:pb-24"
       aria-labelledby="home-hero-title"
     >
-      {/* signature aurora fallback (subtle beneath WebGL on desktop, full on mobile) */}
-      <div aria-hidden="true" className="aurora md:opacity-25" />
+      {/* signature aurora fallback (subtle beneath WebGL on all viewports) */}
+      <div aria-hidden="true" className="aurora opacity-30" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_64%_at_24%_46%,rgba(7,8,15,0.68),transparent_74%)]" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/30 to-transparent" />
 

@@ -254,8 +254,8 @@ function AuroraWaveMesh({
     mat.uniforms.uScroll.value = scrollProgress.current;
   });
 
-  const segX = tier === 'high' ? 112 : 56;
-  const segY = tier === 'high' ? 84 : 42;
+  const segX = tier === 'high' ? 112 : 48;
+  const segY = tier === 'high' ? 84 : 36;
 
   return (
     <mesh position={position} rotation={rotation}>
@@ -301,11 +301,14 @@ function PortraitStudioHalo({
     mat.uniforms.uPointer.value.set(pointer.current.x, pointer.current.y);
   });
 
-  const xPos = Math.min(viewport.width * 0.21, 2.35);
+  const isPortraitViewport = viewport.width < viewport.height;
+  const xPos = isPortraitViewport ? 0 : Math.min(viewport.width * 0.21, 2.35);
+  const yPos = isPortraitViewport ? -1.15 : 0.1;
+  const haloSize = isPortraitViewport ? 6.2 : 8.4;
 
   return (
-    <mesh position={[xPos, 0.1, -2.5]}>
-      <planeGeometry args={[8.4, 8.4]} />
+    <mesh position={[xPos, yPos, -2.5]}>
+      <planeGeometry args={[haloSize, haloSize]} />
       <shaderMaterial
         ref={matRef}
         vertexShader={HALO_VERTEX}
@@ -434,13 +437,13 @@ export function AuroraBackdropScene({ tier, pointer, scrollProgress }: BackdropI
         tier={tier}
         pointer={pointer}
         scrollProgress={scrollProgress}
-        position={[0.45, -0.45, -3.3]}
+        position={tier === 'high' ? [0.45, -0.45, -3.3] : [0, -0.25, -3.4]}
         rotation={[-0.72, 0.12, -0.14]}
         size={[24, 15]}
         speed={0.55}
         amp={1.15}
         seed={0.7}
-        opacity={0.48}
+        opacity={tier === 'high' ? 0.48 : 0.56}
         contourDensity={7.0}
         colors={['#1e1b4b', '#6d28d9', '#22d3ee']}
       />
