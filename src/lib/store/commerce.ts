@@ -121,10 +121,22 @@ async function razorpayRequest<T>(path: string, init: RequestInit = {}) {
   return body as T;
 }
 
+function isMissingAuthSession(error: unknown) {
+  return Boolean(
+    error
+      && typeof error === 'object'
+      && 'name' in error
+      && error.name === 'AuthSessionMissingError',
+  );
+}
+
 async function currentUser() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
-  if (error) throw error;
+  // Supabase returns AuthSessionMissingError when getUser() is called without
+  // cookies. That is the expected anonymous checkout path, not a checkout
+  // failure. Preserve every other auth/configuration error.
+  if (error && !isMissingAuthSession(error)) throw error;
   return data.user;
 }
 
