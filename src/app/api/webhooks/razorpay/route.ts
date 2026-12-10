@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getRazorpayConfig, markFailedPayment, revokeEntitlementsForRefund, settleCapturedPayment } from '@/lib/store/commerce';
+import { fetchRazorpayPayment, getRazorpayConfig, markFailedPayment, revokeEntitlementsForRefund, settleCapturedPayment } from '@/lib/store/commerce';
 import { hmacSha256Hex, safeEqualHex, sha256Hex } from '@/lib/store/security';
-import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
+import { isStoreEnabled, isStoreTestCommerceEnabled, storeDisabledResponse } from '@/lib/store/feature';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   // Keep the kill switch first: disabled environments do not even read or
-  // process a webhook body. Once explicitly enabled, apply the exact same
-  // mode/key/environment validation used by checkout and return a useful
-  // configuration error rather than accepting a mismatched webhook.
-  if (process.env.STORE_ENABLED !== 'true') return storeDisabledResponse();
+  // process a webhook body. The explicit Preview Test-commerce gate is the
+  // deliberate exception because it keeps STORE_ENABLED=false while enabling
+  // the same persisted settlement path for isolated staging verification.
+  if (!isStoreEnabled()) return storeDisabledResponse();
   try {
     const config = getRazorpayConfig();
-    if (config.mode !== 'live') throw new Error('Razorpay webhook processing requires RAZORPAY_MODE=live.');
+    if (config.mode !== 'live' && !isStoreTestCommerceEnabled()) throw new Error('Razorpay webhook processing requires RAZORPAY_MODE=live.');
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Razorpay mode and key configuration is invalid.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
@@ -59,13 +59,28 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Incomplete captured-payment payload.' }, { status: 400 });
       }
 
+      // A valid webhook signature proves the body came from Razorpay, but the
+      // settlement boundary still fetches the payment independently and accepts
+      // only the provider's current captured record with matching identity,
+      // amount and currency.
+      const payment = await fetchRazorpayPayment(entity.id);
+      if (
+        payment.id !== entity.id
+        || payment.order_id !== entity.order_id
+        || payment.status !== 'captured'
+        || Number(payment.amount) !== Number(entity.amount)
+        || payment.currency !== entity.currency
+      ) {
+        throw new Error('Razorpay has not independently confirmed a matching captured payment.');
+      }
+
       const result = await settleCapturedPayment({
-        providerOrderId: entity.order_id,
-        providerPaymentId: entity.id,
+        providerOrderId: payment.order_id,
+        providerPaymentId: payment.id,
         providerEventId: eventId,
         rawBodySha256: sha256Hex(rawBody),
-        amountPaise: Number(entity.amount),
-        currency: entity.currency,
+        amountPaise: Number(payment.amount),
+        currency: payment.currency,
         signatureVerified: true,
       });
       return NextResponse.json({ ok: true, duplicate: result.duplicate });

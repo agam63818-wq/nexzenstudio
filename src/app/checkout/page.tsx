@@ -7,7 +7,7 @@ import { getMockProduct, getMockSalesPage } from '@/lib/store/mock-data';
 import { getPublishedSalesPage } from '@/lib/store/sales';
 import { getPublishedStoreProduct, getStoreDataDiagnostic, isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { PurchasesComingSoonState, StoreDiagnosticState, StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreCatalogEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogEnabled, isStoreEnabled, isStoreTestCommerceEnabled } from '@/lib/store/feature';
 import { isTestPaymentEnabled } from '@/lib/store/test-payment';
 import { RAZORPAY_TEST_PRODUCT_SLUG } from '@/lib/store/razorpay';
 import { Container } from '@/components/ui/container';
@@ -108,7 +108,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
 
         {salesPageIsValid && (
           product ? (
-            <div className="mt-6"><CheckoutClient product={product} apiBase={testModeEligible ? '/api/store/test-payment' : '/api/store/checkout'} testMode={testModeEligible} /></div>
+            <div className="mt-6"><CheckoutClient product={product} apiBase={testModeEligible ? '/api/store/test-payment' : '/api/store/checkout'} testMode={testModeEligible || isStoreTestCommerceEnabled()} /></div>
           ) : previewProduct ? (
             <div className="mt-6"><CheckoutPreview product={previewProduct} /></div>
           ) : productError && !allowPreviewFallback ? (

@@ -1,8 +1,9 @@
 # Razorpay Test Mode — guest payment-only runbook
 
-> This is the isolated Test-flow runbook. The repository now also contains a
-> separately gated Live customer-commerce path; use [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md)
-> for that deployment. This document does not authorize a Live switch.
+> This is the isolated provider-only Test-flow runbook. The repository also contains
+> a separately gated Live customer-commerce path and a distinct Preview-only persisted
+> Test-commerce gate for isolated staging payment-to-delivery verification. This
+> document does not authorize a Live switch or a persisted Test run.
 
 This release adds one deliberately narrow flow on the existing public site,
 `https://nexzenstudio.vercel.app`:
@@ -139,12 +140,13 @@ refund.processed
 refund.failed
 ```
 
-That route remains disabled while `STORE_ENABLED` is not exactly `true`. When
-customer commerce is enabled, it accepts only validated Live Mode configuration and
-raw-body HMAC signatures; it is not part of this payment-only Test flow. Do not
-configure it as a Test webhook: Test callbacks are verified by the isolated routes,
-while a webhook event must never create access under Test credentials. No Test
-webhook URL or Test webhook events are required for this verification flow.
+That route remains disabled when the full Store gate is off, except for the explicit
+Preview-only `STORE_TEST_COMMERCE_ENABLED=true` staging gate. In Production it accepts
+only validated Live Mode configuration; in the isolated persisted Preview run it can
+accept signed Test events and delegates to the same idempotent settlement/refund
+functions. It is not part of this provider-only payment flow. Do not configure a Test
+webhook for this runbook unless the persisted staging run is separately authorized;
+provider-only callbacks do not create access.
 
 ## Failed and cancelled attempts
 

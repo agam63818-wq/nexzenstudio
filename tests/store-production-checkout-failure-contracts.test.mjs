@@ -95,3 +95,39 @@ test('Preview catalog access requires an explicit second opt-in and never enable
   assert.match(env, /^STORE_PREVIEW_CATALOG_ENABLED=false$/m);
   assert.match(feature, /getRazorpayMode\(\) === 'live'/);
 });
+
+test('staging Test commerce reuses persisted checkout and exposes only authorized PDF or HTTPS delivery', async () => {
+  const feature = await source('src/lib/store/feature.ts');
+  const env = await source('.env.example');
+  const commerce = await source('src/lib/store/commerce.ts');
+  const webhook = await source('src/app/api/webhooks/razorpay/route.ts');
+  const checkout = await source('src/app/checkout/page.tsx');
+  const client = await source('src/components/store/checkout-client.tsx');
+  const success = await source('src/app/checkout/success/page.tsx');
+  const library = await source('src/app/my-purchases/page.tsx');
+  const download = await source('src/app/api/store/download/route.ts');
+
+  assert.match(feature, /export function isStoreTestCommerceEnabled/);
+  assert.match(feature, /STORE_TEST_COMMERCE_ENABLED !== 'true'/);
+  assert.match(feature, /STORE_ENABLED !== 'false' \|\| process\.env\.VERCEL_ENV !== 'preview'/);
+  assert.match(feature, /getRazorpayMode\(\) === 'test'/);
+  assert.match(feature, /process\.env\.STORE_PRIVATE_BUCKET !== 'store-private'/);
+  assert.match(env, /^STORE_TEST_COMMERCE_ENABLED=false$/m);
+  assert.match(commerce, /isStoreTestCommerceEnabled\(\)/);
+  assert.match(commerce, /RAZORPAY_TEST_PRODUCT_SLUG/);
+  assert.match(commerce, /RAZORPAY_TEST_PRODUCT_PRICE_PAISE/);
+  assert.match(webhook, /if \(!isStoreEnabled\(\)\) return storeDisabledResponse\(\)/);
+  assert.doesNotMatch(webhook, /if \(process\.env\.STORE_ENABLED !== 'true'\) return storeDisabledResponse\(\)/);
+  assert.match(webhook, /config\.mode !== 'live' && !isStoreTestCommerceEnabled\(\)/);
+  assert.match(webhook, /fetchRazorpayPayment\(entity\.id\)/);
+  assert.match(webhook, /payment\.status !== 'captured'/);
+  assert.match(checkout, /testMode=\{testModeEligible \|\| isStoreTestCommerceEnabled\(\)\}/);
+  assert.match(client, /const isPersistedCheckout = apiBase === '\/api\/store\/checkout'/);
+  assert.match(client, /JSON\.stringify\(isPersistedCheckout \?/);
+  assert.match(client, /isPersistedCheckout && verification\.localOrderId/);
+  assert.match(success, /\.in\('item_type', \['file', 'link'\]\)/);
+  assert.match(success, /item\.itemType === 'link'/);
+  assert.match(library, /item\.item_type === 'link'/);
+  assert.match(download, /createSignedUrl\(item\.object_path, 300\)/);
+  assert.match(download, /isHttpsUrl\(item\.external_url\)/);
+});

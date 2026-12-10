@@ -215,10 +215,22 @@ RAZORPAY_KEY_SECRET=<approved Test secret>
 NEXT_PUBLIC_SITE_URL=https://<Preview-host>
 ```
 
-Do not copy Live keys, the Production service-role key, Production Supabase URL,
-Production webhook secret or Production customer data into Preview. Keep
-`RAZORPAY_WEBHOOK_SECRET` absent unless a separately authorized Test webhook
-exercise is planned; the isolated Test payment flow does not depend on it.
+For the persisted single-product Test-commerce run, use the separate Preview-only
+switch instead of the provider-only flag:
+
+```text
+STORE_TEST_COMMERCE_ENABLED=true
+RAZORPAY_MODE=test
+RAZORPAY_KEY_ID=rzp_test_<approved Test key ID>
+RAZORPAY_KEY_SECRET=<approved Test secret>
+RAZORPAY_WEBHOOK_SECRET=<staging-only Test webhook secret>
+```
+
+The persisted switch also requires `STORE_ENABLED=false`, both catalog gates,
+`STORE_PRIVATE_BUCKET=store-private`, the staging guest pepper, HTTPS Preview URL,
+and the reconciled Store schema. Do not copy Live keys, the Production service-role
+key, Production Supabase URL, Production webhook secret or Production customer data
+into Preview.
 
 ### Preview execution order
 
@@ -230,28 +242,31 @@ exercise is planned; the isolated Test payment flow does not depend on it.
   never print secret values.
 - Confirm the Preview catalog loads only published staging products and valid public
   previews. Confirm draft/archived products are absent.
-- Confirm the Admin Store Overview can be reached only by a staging admin and shows
-  catalog administration plus **Purchases coming soon**; it must not show Live
-  purchases enabled in Preview.
+- Confirm the Admin Store Overview can be reached only by a staging admin. With only
+  catalog gates it shows **Purchases coming soon**; with the explicit persisted-Test
+  gate it shows staging Test Mode, never Live purchases.
 - Confirm the approved staging product shows the clearly labelled Test checkout CTA.
 - Run static/local checks and the migration RPC transaction test before any provider
   request.
-- If separately authorized, use Razorpay Test instruments only to verify Test order
-  creation, signature validation, captured/failed/cancelled UI states and the
+- If separately authorized, use the provider-only Test flow to verify its
   `persisted: false` boundary. Do not use a Live key or real payment.
-- Confirm Test requests create no `store_orders`, `store_payments`, entitlements,
-  product-access rows or download records.
-- Do not call the Live customer-commerce create-order, webhook settlement, library
-  or download flow from Preview; those paths are intentionally blocked by
-  `isStoreEnabled()`.
+- For the persisted Test-commerce run, open the product, submit the direct checkout,
+  complete one Razorpay Test payment, and verify the server-created local order,
+  captured-status lookup, entitlement/access rows and configured delivery.
+- Replay verify and the signed `payment.captured` webhook, then confirm one payment,
+  one settlement and one active entitlement/access grant. Test failed/cancelled
+  payment, cross-buyer denial, later My Library access and refund/revocation before
+  considering the path verified.
+- Do not call the Live customer-commerce path from Preview; the explicit Test gate
+  is staging-only and cannot activate in Production.
 
 ### What Preview cannot prove under the current design
 
-Preview cannot prove Live payment settlement, webhook idempotency, entitlement
-creation or protected downloads because the full Store gate requires
-`VERCEL_ENV=production` and Live Razorpay configuration. Those must remain Production
-launch blockers until a separately approved staging commerce environment/design
-exists. A Test payment is not a substitute for those proofs.
+Preview persisted-Test commerce can prove the Test-mode payment-to-delivery path only
+when the isolated staging schema, credentials, private Storage and signed webhook
+fixtures are actually present. It cannot prove Live payment settlement, Production
+webhook behavior or Production deployment readiness. Those remain Production launch
+blockers; a Test payment must never be presented as Live payment evidence.
 
 ## 7. Launch blockers checklist
 
@@ -272,7 +287,10 @@ exists. A Test payment is not a substitute for those proofs.
 - [ ] Preview staging Supabase URL, anon key and service-role key.
 - [ ] Preview explicit catalog opt-in and `STORE_ENABLED=false`.
 - [ ] Staging-only pepper and private bucket configuration.
-- [ ] Optional approved Razorpay Test key pair and Test signing secret.
+- [ ] Approved Razorpay Test key pair; provider-only signing secret only if that
+      separate flow is exercised.
+- [ ] Persisted Test-commerce flag and staging-only Razorpay webhook secret for the
+      full payment-to-delivery run.
 - [ ] Production Live variables remain unchanged until all gates pass; do not copy
       them into Preview.
 

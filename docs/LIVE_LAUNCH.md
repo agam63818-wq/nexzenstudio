@@ -93,6 +93,33 @@ separate staging Supabase URL/service-role key; it does not enable Live commerce
 A Preview deployment cannot pass the Live gate because Live requires
 `VERCEL_ENV=production`.
 
+### Preview persisted Test-commerce validation (not Live evidence)
+
+For the requested one-product payment-to-delivery rehearsal, use a separate isolated
+staging Supabase project and enable the existing persisted path only in Vercel Preview:
+
+```text
+STORE_ENABLED=false
+STORE_CATALOG_ENABLED=true
+STORE_PREVIEW_CATALOG_ENABLED=true
+STORE_TEST_COMMERCE_ENABLED=true
+STORE_PRIVATE_BUCKET=store-private
+STORE_GUEST_CLAIM_PEPPER=<at least 32 random staging-only characters>
+RAZORPAY_MODE=test
+RAZORPAY_KEY_ID=rzp_test_<authorized Test key ID>
+RAZORPAY_KEY_SECRET=<paired Test secret>
+RAZORPAY_WEBHOOK_SECRET=<staging-only Test webhook secret>
+NEXT_PUBLIC_SITE_URL=https://<Preview-host>
+```
+
+The gate is fail-closed to `VERCEL_ENV=preview`, exact `STORE_ENABLED=false`, the
+staging catalog/private bucket and valid Test configuration. Seed only the published
+Kaggle guide at 6000 paise with a verified buyer-only PDF or HTTPS delivery link.
+Exercise successful verification, duplicate verify/webhook replay, failed/cancelled
+payment, authorized and cross-buyer delivery, later library access, and refund/
+revocation. These are Test/staging results, not Live payment evidence. Do not use
+Production Supabase, Live credentials or a real payment for this rehearsal.
+
 ## Razorpay Live webhook setup
 
 1. In the Razorpay Dashboard, switch to the authorized Live account/mode.

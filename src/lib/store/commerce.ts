@@ -6,7 +6,8 @@ import { formatINR, type StorePreviewImage } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { calculateCouponDiscount, isManagedProductPath } from '@/lib/store/rules';
-import { getRazorpayConfig, razorpayModeLabel } from '@/lib/store/razorpay';
+import { getRazorpayConfig, razorpayModeLabel, RAZORPAY_TEST_PRODUCT_PRICE_PAISE, RAZORPAY_TEST_PRODUCT_SLUG } from '@/lib/store/razorpay';
+import { isStoreTestCommerceEnabled } from '@/lib/store/feature';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 import { isHttpsUrl } from '@/lib/store/url-policy';
 import { isProductImageMarker, parseProductImageMarker } from '@/lib/store/product-image';
@@ -490,7 +491,8 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   // order write. The isolated Test payment flow uses separate routes and never
   // enters this customer-commerce path.
   const razorpayConfig = getRazorpayConfig();
-  if (razorpayConfig.mode !== 'live') {
+  const persistedTestCommerce = isStoreTestCommerceEnabled();
+  if (razorpayConfig.mode !== 'live' && !persistedTestCommerce) {
     throw new Error('Customer checkout requires RAZORPAY_MODE=live. Use the isolated Test payment flow in Preview or Development.');
   }
   const customerName = normalizeCustomerName(input.customerName);
@@ -516,6 +518,10 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     requested.set(slug, nextQuantity);
   }
 
+  if (persistedTestCommerce && (requested.size !== 1 || !requested.has(RAZORPAY_TEST_PRODUCT_SLUG) || requested.get(RAZORPAY_TEST_PRODUCT_SLUG) !== 1)) {
+    throw new Error('Preview Test commerce is limited to the approved Kaggle Free TPU Setup Guide.');
+  }
+
   const admin = createAdminClient();
   const identity = user?.id ?? email;
   const salesPageSlug = normalizeSalesPageSlug(input.salesPageSlug);
@@ -539,6 +545,13 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   if (!products || products.length !== requested.size) throw new Error('One or more products are unavailable.');
   if (products.some((product) => product.currency !== DEFAULT_CURRENCY || Number(product.price_paise) <= 0)) {
     throw new Error('One or more products are not purchasable in the configured currency.');
+  }
+  if (persistedTestCommerce && (Number(products[0]?.price_paise) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE || products[0]?.currency !== DEFAULT_CURRENCY)) {
+    throw new Error('The approved Preview Test product must be priced at ₹60 in INR.');
+  }
+
+  if (persistedTestCommerce && (salesPageSlug || couponCode)) {
+    throw new Error('Preview Test commerce accepts direct product checkout only.');
   }
 
   if (salesPageSlug) {

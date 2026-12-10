@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Download, KeyRound, LockKeyhole } from 'lucide-react';
+import { ArrowRight, Download, ExternalLink, KeyRound, LockKeyhole } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getGuestCustomerFromSession } from '@/lib/store/guest';
@@ -128,7 +128,7 @@ export default async function MyPurchasesPage() {
                             <span className="block truncate">{item.title}</span>
                             <span className="mt-0.5 block font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted/60">{item.item_type}</span>
                           </span>
-                          <Download size={15} className="shrink-0 text-cyan-300" aria-hidden="true" />
+                          {item.item_type === 'link' ? <ExternalLink size={15} className="shrink-0 text-cyan-300" aria-hidden="true" /> : <Download size={15} className="shrink-0 text-cyan-300" aria-hidden="true" />}
                         </a>
                       </li>
                     ))}

@@ -6,7 +6,7 @@ import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreCatalogAdminEnabled, isStoreEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, isStoreEnabled, isStoreTestCommerceEnabled } from '@/lib/store/feature';
 
 export const metadata: Metadata = { title: 'Digital Store', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -39,6 +39,7 @@ export default async function StoreAdminOverview() {
   if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   const live = await getOverview();
   const purchasesEnabled = isStoreEnabled();
+  const testCommerceEnabled = isStoreTestCommerceEnabled();
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   const previewProducts: CatalogProduct[] = MOCK_PRODUCTS.slice(0, 3).map((product) => ({
     id: product.id,
@@ -64,7 +65,7 @@ export default async function StoreAdminOverview() {
         <div>
           <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple"><ShoppingBag size={14} /> Digital catalog</p>
           <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Store command center</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Create real products, upload public visual assets, and compose published sales pages from one focused workspace. {purchasesEnabled ? 'Live checkout and delivery are enabled behind the verified payment flow.' : 'Checkout and delivery remain disabled while the catalog is being verified.'}</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Create real products, upload public visual assets, and compose published sales pages from one focused workspace. {purchasesEnabled ? (testCommerceEnabled ? 'Staging Razorpay Test checkout and delivery are enabled for verification.' : 'Live checkout and delivery are enabled behind the verified payment flow.') : 'Checkout and delivery remain disabled while the catalog is being verified.'}</p>
         </div>
         <Link href="/admin/store/products/new" className="tap-target inline-flex items-center gap-2 rounded-lg bg-neon-gradient px-4 text-sm font-semibold text-white transition hover:opacity-90"><Plus size={15} /> New product</Link>
       </div>
@@ -72,8 +73,8 @@ export default async function StoreAdminOverview() {
       <div className="mt-6">
         {purchasesEnabled ? (
           <div role="status" className="rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-emerald-100">
-            <p className="text-[13.5px] font-semibold text-fg">Purchases enabled</p>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-emerald-100/75">Live checkout, verified payment settlement, buyer access and protected downloads are enabled by the full Store gate.</p>
+            <p className="text-[13.5px] font-semibold text-fg">Purchases enabled{testCommerceEnabled ? ' · staging Test Mode' : ''}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-emerald-100/75">{testCommerceEnabled ? 'Razorpay Test checkout, verified settlement, buyer access and protected delivery are enabled only for staging verification.' : 'Live checkout, verified payment settlement, buyer access and protected downloads are enabled by the full Store gate.'}</p>
           </div>
         ) : <PurchasesComingSoonState compact />}
       </div>

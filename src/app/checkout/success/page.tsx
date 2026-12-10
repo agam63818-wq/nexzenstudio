@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CheckCircle2, Download, Library, LockKeyhole } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, Library, LockKeyhole } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getGuestCustomerFromSession } from '@/lib/store/guest';
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 type SuccessSnapshot = {
   order: { id: string; total_paise: number; currency: string; status: string; created_at: string };
-  items: Array<{ id: string; title: string; productTitle: string; itemType: string }>;
+  items: Array<{ id: string; title: string; productTitle: string; itemType: 'file' | 'link' }>;
 };
 
 async function getSuccessSnapshot(orderId: string): Promise<SuccessSnapshot | null> {
@@ -68,7 +68,7 @@ async function getSuccessSnapshot(orderId: string): Promise<SuccessSnapshot | nu
     admin.from('store_product_access').select('product_id').eq('customer_id', customerId).eq('status', 'active').in('product_id', productIds),
     admin.from('store_entitlements').select('product_id').eq('customer_id', customerId).eq('status', 'active').in('product_id', productIds),
     admin.from('store_products').select('id,title').in('id', productIds),
-    admin.from('store_product_delivery_items').select('id,product_id,title,item_type').eq('access_mode', 'buyer_only').eq('item_type', 'file').in('product_id', productIds).order('sort_order'),
+    admin.from('store_product_delivery_items').select('id,product_id,title,item_type').eq('access_mode', 'buyer_only').in('item_type', ['file', 'link']).in('product_id', productIds).order('sort_order'),
   ]);
   if (accessError) throw accessError;
   if (entitlementError) throw entitlementError;
@@ -83,7 +83,7 @@ async function getSuccessSnapshot(orderId: string): Promise<SuccessSnapshot | nu
     order,
     items: (delivery ?? [])
       .filter((item) => purchasedIds.has(item.product_id))
-      .map((item) => ({ id: item.id, title: item.title, productTitle: productTitle.get(item.product_id) ?? 'Purchased product', itemType: item.item_type })),
+      .map((item) => ({ id: item.id, title: item.title, productTitle: productTitle.get(item.product_id) ?? 'Purchased product', itemType: item.item_type === 'link' ? 'link' as const : 'file' as const })),
   };
 }
 
@@ -121,18 +121,21 @@ export default async function CheckoutSuccessPage({ searchParams }: { searchPara
             <section className="mt-6 rounded-card border border-line bg-surface/60 p-5 sm:p-7">
               <div className="flex items-center gap-3">
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-cyan-400/10 text-cyan-300"><Download size={16} aria-hidden="true" /></span>
-                <div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300">Instant delivery</p><h2 className="mt-1 font-display text-xl font-semibold text-fg">Download your purchase</h2></div>
+                <div><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300">Verified delivery</p><h2 className="mt-1 font-display text-xl font-semibold text-fg">Access your purchase</h2></div>
               </div>
               {snapshot.items.length ? (
                 <ul className="mt-5 space-y-2.5">
-                  {snapshot.items.map((item) => (
-                    <li key={item.id}>
-                      <a href={`/api/store/download?item=${encodeURIComponent(item.id)}`} className="flex min-h-[54px] items-center justify-between gap-4 rounded-xl border border-line bg-white/[0.03] px-4 text-[13px] text-fg transition hover:border-cyan-400/30 hover:bg-cyan-400/[0.06]">
-                        <span className="min-w-0"><span className="block truncate">{item.title}</span><span className="mt-0.5 block text-[10px] text-muted">{item.productTitle}</span></span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-200"><Download size={13} aria-hidden="true" /> Download</span>
-                      </a>
-                    </li>
-                  ))}
+                  {snapshot.items.map((item) => {
+                    const isLink = item.itemType === 'link';
+                    return (
+                      <li key={item.id}>
+                        <a href={`/api/store/download?item=${encodeURIComponent(item.id)}`} className="flex min-h-[54px] items-center justify-between gap-4 rounded-xl border border-line bg-white/[0.03] px-4 text-[13px] text-fg transition hover:border-cyan-400/30 hover:bg-cyan-400/[0.06]">
+                          <span className="min-w-0"><span className="block truncate">{item.title}</span><span className="mt-0.5 block text-[10px] text-muted">{item.productTitle}</span></span>
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cyan-400/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-200">{isLink ? <ExternalLink size={13} aria-hidden="true" /> : <Download size={13} aria-hidden="true" />} {isLink ? 'Open link' : 'Download PDF'}</span>
+                        </a>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="mt-5 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] p-4 text-[12px] leading-relaxed text-amber-100/80">Your payment is verified, but the private delivery item is still being indexed. Open My Library in a moment or use the resend link below.</p>
