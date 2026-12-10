@@ -1,5 +1,9 @@
 # Digital Store staging and Test-payment audit
 
+> Historical Test-only audit. The current branch adds a separately gated Live
+> customer-commerce path; see [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md) for its
+> prerequisites. The evidence matrix below remains a record of what was not run.
+
 **Audit date:** 2026-12-03 UTC
 **Branch:** `arena/ed4bba0c-nexzenstudio`
 **Scope:** restore anonymous guest Razorpay Test checkout on

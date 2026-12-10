@@ -1,5 +1,9 @@
 # Razorpay Test Mode — guest payment-only runbook
 
+> This is the isolated Test-flow runbook. The repository now also contains a
+> separately gated Live customer-commerce path; use [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md)
+> for that deployment. This document does not authorize a Live switch.
+
 This release adds one deliberately narrow flow on the existing public site,
 `https://nexzenstudio.vercel.app`:
 
@@ -36,9 +40,9 @@ RAZORPAY_KEY_SECRET=<paired Test Mode key secret>
 
 `STORE_TEST_CHECKOUT_SIGNING_SECRET`, `RAZORPAY_KEY_SECRET`, and
 `SUPABASE_SERVICE_ROLE_KEY` are server-only. The server returns the validated
-`RAZORPAY_KEY_ID` to Razorpay Checkout; it never returns a secret. The server rejects
-The server rejects `RAZORPAY_MODE=live` before any provider request, along with any
-other non-Test mode or key ID that does not begin with `rzp_test_`.
+`RAZORPAY_KEY_ID` to Razorpay Checkout; it never returns a secret. The isolated Test routes reject `RAZORPAY_MODE=live` before any provider request;
+the server rejects `RAZORPAY_MODE=live` in this Test path, along with any other
+non-Test mode or key ID that does not begin with `rzp_test_`.
 
 `STORE_TEST_CHECKOUT_ENABLED` defaults to `false` in `.env.example`. Keep
 `STORE_ENABLED=false`: it is the gate for the existing Production commerce routes.
@@ -131,12 +135,12 @@ refund.processed
 refund.failed
 ```
 
-That route is intentionally disabled while `STORE_ENABLED=false` and Razorpay is
-hard-pinned to Test Mode. Do not configure it as a Test webhook for this
-payment-only release: enabling it would route events into the full commerce
-settlement/refund code, which is outside this release and could create Production
-commerce state. No Test webhook URL or Test webhook events are required for the
-current verification flow.
+That route remains disabled while `STORE_ENABLED` is not exactly `true`. When
+customer commerce is enabled, it accepts only validated Live Mode configuration and
+raw-body HMAC signatures; it is not part of this payment-only Test flow. Do not
+configure it as a Test webhook: Test callbacks are verified by the isolated routes,
+while a webhook event must never create access under Test credentials. No Test
+webhook URL or Test webhook events are required for this verification flow.
 
 ## Failed and cancelled attempts
 

@@ -20,7 +20,8 @@ test('Test Mode is an anonymous guest flow on the existing Supabase project', as
   const checkoutPage = await source('src/app/checkout/page.tsx');
   const commerce = await source('src/lib/store/commerce.ts');
 
-  assert.match(feature, /process\.env\.STORE_ENABLED === 'true'/);
+  assert.match(feature, /process\.env\.STORE_ENABLED !== 'true'/);
+  assert.match(feature, /getRazorpayMode\(\) === 'live'/);
   assert.doesNotMatch(environment, /STORE_TEST_BUYER_EMAILS|isTestBuyerEmailAllowed|email_confirmed_at|createClient\(/);
   assert.doesNotMatch(payment, /STORE_TEST_BUYER_EMAILS|isTestBuyerEmailAllowed|email_confirmed_at|createClient\(|isAuthorizedTestBuyer/);
   assert.match(payment, /isTestPaymentConfigurationReady/);

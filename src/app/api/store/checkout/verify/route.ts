@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createVerifiedGuestSession, GUEST_SESSION_COOKIE } from '@/lib/store/guest';
+import { guestSessionTtlSeconds, hmacSha256Hex, safeEqualHex } from '@/lib/store/security';
 import { fetchRazorpayPayment, getRazorpayConfig, settleCapturedPayment } from '@/lib/store/commerce';
-import { hmacSha256Hex, safeEqualHex } from '@/lib/store/security';
 import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
 import { OFFICIAL_SUPPORT_EMAIL } from '@/lib/public-policy-copy';
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const { data: localOrder, error: localOrderError } = await admin
       .from('store_orders')
-      .select('id,provider_order_id,total_paise,currency')
+      .select('id,customer_id,provider_order_id,total_paise,currency')
       .eq('id', localOrderId)
       .maybeSingle();
     if (localOrderError) throw localOrderError;
@@ -64,7 +65,24 @@ export async function POST(request: Request) {
       signatureVerified: true,
     });
 
-    return NextResponse.json({ ok: true, localOrderId: result.orderId, duplicate: result.duplicate });
+    const response = NextResponse.json({ ok: true, localOrderId: result.orderId, duplicate: result.duplicate });
+    try {
+      const rawGuestSession = await createVerifiedGuestSession(localOrder.customer_id);
+      if (rawGuestSession) {
+        response.cookies.set(GUEST_SESSION_COOKIE, rawGuestSession, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          path: '/',
+          maxAge: guestSessionTtlSeconds(),
+        });
+      }
+    } catch (sessionError) {
+      // Payment settlement is already complete. The email claim flow remains
+      // available if the immediate guest session cannot be issued.
+      console.warn('Immediate guest library session was not created:', sessionError instanceof Error ? sessionError.message : 'unknown error');
+    }
+    return response;
   } catch (error) {
     console.error('Razorpay payment verification failed:', error);
     return NextResponse.json({ error: `Payment verification failed. Please contact ${OFFICIAL_SUPPORT_EMAIL} if money was deducted.` }, { status: 400 });

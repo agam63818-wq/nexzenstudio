@@ -1,6 +1,6 @@
 # Public policy and payment-verification readiness
 
-Prepared from the current NexZen Studio repository and the read-only Store/catalog/Storage checks performed on 2026-12-03. This document is a review handoff, not a claim that Razorpay website verification, KYC or live payment activation is complete.
+Prepared from the NexZen Studio repository and the read-only Store/catalog/Storage checks performed on 2026-12-03. The guarded Live implementation is now in source; use [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md) for the deployment checklist. This document remains a review handoff, not a claim that Razorpay website verification, KYC, migration application, credential configuration or live payment activation is complete.
 
 ## Public routes added
 
@@ -19,7 +19,7 @@ The public footer links to Shop, Company and Legal sections. No social-media pro
 - Draft and archived products are excluded from public product and sales-page queries.
 - `STORE_ENABLED` remains unchanged and defaults to `false` in `.env.example`.
 - The full commerce gate still protects checkout, payment, entitlements, buyer library and downloads.
-- Razorpay server configuration accepts Test Mode only and rejects live-mode values before provider work.
+- Razorpay server configuration keeps Test Mode isolated to the payment-verification routes and accepts Live customer commerce only through the Production/HTTPS/key-prefix gates described in `docs/LIVE_LAUNCH.md`.
 - Razorpay secrets, Supabase service-role credentials, claim peppers and email-provider keys remain server-only.
 - Private delivery requires both active product access and an active entitlement before the server creates a 300-second signed Storage URL.
 - The current public Store does not provide a customer file-upload feature. Admin-managed product assets are a separate workflow.
@@ -85,7 +85,7 @@ The public draft currently uses this substance and is explicitly not final:
 | HTTPS | Production URL is HTTPS | External browser verification still required. |
 | Mobile layout | Responsive classes and 44px tap targets present | Visual browser/device check still required; no browser driver is installed in this workspace. |
 | Razorpay Test Mode | Server-enforced | Use only approved Test Mode credentials in an isolated environment. |
-| Razorpay Live Mode | Disabled | Do not change `RAZORPAY_MODE`, keys or `STORE_ENABLED` in this task. |
+| Razorpay Live Mode | Guarded in source; not activated here | Requires the separate Production credential/configuration, migration, webhook, delivery and first-live-test steps in `docs/LIVE_LAUNCH.md`. No credentials or live payment were used in this change. |
 | Website verification / merchant KYC | **Not verified** | Must be completed by the eligible account holder in Razorpay. |
 
 ## Product-specific note

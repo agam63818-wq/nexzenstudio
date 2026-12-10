@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           <BulletList items={[
             'Public browsing does not require a buyer account. The hosting and web platform may process ordinary request, security and performance data; the application does not define a separate public contact form.',
             'Buyer authentication can use an email address, password and email-confirmation state through Supabase Auth.',
-            'When checkout is enabled, the Store records the customer email, customer type, order amount and currency, order status, provider order/payment references and verification state needed to reconcile access.',
+            'When checkout is enabled, the Store records the customer name, email, 10-digit Indian phone number, customer type, order amount and currency, order status, provider order/payment references and verification state needed to reconcile access.',
             'Guest delivery uses a one-time claim token and a time-limited claim session. The database stores hashes and expiry/consumption state rather than the raw token.',
             'The Store can record privacy-preserving analytics events such as product views, checkout starts, verified purchase events and delivery downloads. The current event ledger stores a hash derived from request headers and server-side identifiers rather than retaining the raw forwarded address or user-agent value.',
           ]} />
@@ -31,7 +31,7 @@ export default function PrivacyPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <InfoSection eyebrow="2 · Payments" title="Razorpay handles the hosted payment form.">
             <p>The checkout client is designed to hand the payment form to Razorpay. The application receives the provider identifiers and payment status needed for server-side signature, amount, currency and capture verification. The application code does not ask customers to type card or bank credentials into a NexZen form.</p>
-            <p>The current release is Test Mode only and the full Store gate is disabled by default. This policy must be revisited before live payments are enabled.</p>
+            <p>Razorpay Test Mode remains the safe Preview/Development verification path. Razorpay Live Mode is accepted only when the full Store gate, live key pair, Vercel Production environment and HTTPS site URL all validate on the server.</p>
           </InfoSection>
           <InfoSection eyebrow="3 · Delivery records" title="Access is tied to a product and entitlement.">
             <p>After verified access, the server reads buyer-only delivery records and can create a short-lived private Storage URL. Product access, entitlement, order and delivery records are kept server-side so that a public object link is not the access check.</p>
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
           <BulletList items={[
             'Vercel hosts the Next.js website and its server routes in the configured deployment environment.',
             'Supabase provides authentication, database access and Storage buckets for the Store implementation. The service-role credential is server-only.',
-            'Razorpay is the configured payment-provider integration, but only Test Mode is accepted by the current server code.',
+            'Razorpay is the configured payment-provider integration. Test Mode is used for Preview/Development verification; Live Mode is restricted to a validated Vercel Production deployment.',
             'Resend is the configured integration point for guest-claim email delivery when the required server settings are present. No email is promised when that path is not configured.',
           ]} />
           <p>Third-party providers process information under their own terms and privacy notices. The owner should complete provider-account and data-processing review before live commerce.</p>

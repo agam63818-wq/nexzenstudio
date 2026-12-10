@@ -24,7 +24,10 @@ test('coupon pricing is server-authoritative, reserved atomically and released o
   assert.match(commerce, /store_reserve_coupon/);
   assert.match(commerce, /coupon_code_snapshot/);
   assert.match(checkout, /api\/store\/test-payment/);
-  assert.doesNotMatch(checkout, /couponCode|Idempotency-Key/);
+  assert.match(checkout, /Idempotency-Key/);
+  assert.match(checkout, /customerName/);
+  assert.match(checkout, /customerPhone/);
+  assert.doesNotMatch(checkout, /couponCode/);
   assert.match(action, /discountType/);
   assert.match(action, /store_coupons/);
 });
@@ -119,7 +122,7 @@ test('store polish keeps preview flows safe, recoverable and accessible across b
   assert.match(commerce, /process\.env\.VERCEL_ENV === 'preview'/);
   assert.match(commerce, /getStoreDataDiagnostic/);
   assert.match(supabaseAdmin, /Missing environment variables/);
-  assert.match(states, /Digital Store is not connected/);
+  assert.match(states, /digital store is temporarily unavailable/i);
   assert.match(states, /Back to store/);
   assert.match(formButton, /useFormStatus/);
   assert.match(formButton, /aria-busy/);

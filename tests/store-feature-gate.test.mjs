@@ -30,7 +30,9 @@ test('full Store is disabled by default while catalog-only production access sta
   const vercel = await source('vercel.json');
   assert.match(env, /^STORE_ENABLED=false$/m);
   assert.match(env, /^STORE_CATALOG_ENABLED=false$/m);
-  assert.match(feature, /process\.env\.STORE_ENABLED === 'true'/);
+  assert.match(feature, /process\.env\.STORE_ENABLED !== 'true'/);
+  assert.match(feature, /getRazorpayMode\(\) === 'live'/);
+  assert.match(feature, /isRazorpayConfigValid\(\)/);
   assert.match(feature, /process\.env\.STORE_CATALOG_ENABLED === 'true' && process\.env\.VERCEL_ENV === 'production'/);
   assert.match(vercel, /STORE_CATALOG_ENABLED/);
 
@@ -179,24 +181,29 @@ test('catalog administration is available independently while commerce administr
   for (const file of commerceActions) assert.match(await source(file), /requireStoreAdmin\(\)/, `${file} must remain behind full Store authorization`);
 });
 
-test('Razorpay is hard-pinned to Test Mode and rejects live or mismatched keys before provider work', async () => {
+test('Razorpay supports safe Test and Live modes and rejects invalid configuration before provider work', async () => {
   const env = await source('.env.example');
   const config = await source('src/lib/store/razorpay.ts');
   const commerce = await source('src/lib/store/commerce.ts');
   const webhook = await source('src/app/api/webhooks/razorpay/route.ts');
   const runbook = await source('docs/razorpay-test-mode-runbook.md');
+  const launch = await source('docs/LIVE_LAUNCH.md');
 
   assert.match(env, /^RAZORPAY_MODE=test$/m);
-  assert.match(config, /export type RazorpayMode = 'test';/);
-  assert.match(config, /new Set<RazorpayMode>\(\['test'\]\)/);
-  assert.match(config, /\|\| 'test'/);
-  assert.match(config, /RAZORPAY_MODE must be test in this release/);
-  assert.match(config, /const expectedPrefix = 'rzp_test_'/);
-  assert.doesNotMatch(config, /rzp_live_/);
-  assert.doesNotMatch(config, /mode === 'live'/);
-  assert.match(commerce, /Validate the mode\/key pair before any customer/);
+  assert.match(config, /export type RazorpayMode = 'test' \| 'live';/);
+  assert.match(config, /new Set<RazorpayMode>\(\['test', 'live'\]\)/);
+  assert.match(config, /RAZORPAY_MODE must be exactly/);
+  assert.match(config, /const expectedPrefix = mode === 'live' \? 'rzp_live_' : 'rzp_test_'/);
+  assert.match(config, /VERCEL_ENV !== 'production'/);
+  assert.match(config, /Razorpay Live Mode requires an HTTPS NEXT_PUBLIC_SITE_URL/);
+  assert.match(config, /Razorpay server environment variables are not configured/);
+  assert.match(commerce, /Validate the mode\/key\/environment pair before any customer/);
+  assert.match(commerce, /Customer checkout requires RAZORPAY_MODE=live/);
   assert.match(webhook, /getRazorpayConfig\(\)/);
+  assert.match(webhook, /Razorpay webhook processing requires RAZORPAY_MODE=live/);
   assert.match(webhook, /status: 503/);
   assert.match(runbook, /server rejects `RAZORPAY_MODE=live`/);
-  assert.match(runbook, /RAZORPAY_KEY_SECRET/);
+  assert.match(launch, /Vercel Production variables/);
+  assert.match(launch, /Preview and Development Test variables/);
+  assert.match(launch, /Razorpay Live webhook setup/);
 });

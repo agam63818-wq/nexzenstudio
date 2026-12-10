@@ -1,6 +1,9 @@
 # NexZen Studio admin product manager and payment-delivery audit
 
-Audit baseline: `main` at `f6066cda` (PR #31 merged). This audit is read-only; no Supabase migration, Storage mutation, payment transaction, environment change or Production deployment was performed.
+> Historical audit baseline. The current guarded Live implementation and its
+> launch prerequisites are maintained in [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md).
+>
+> Audit baseline: `main` at `f6066cda` (PR #31 merged). This audit is read-only; no Supabase migration, Storage mutation, payment transaction, environment change or Production deployment was performed.
 
 ## Current catalog data model
 

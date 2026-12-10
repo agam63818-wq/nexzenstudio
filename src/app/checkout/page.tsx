@@ -108,7 +108,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
 
         {salesPageIsValid && (
           product ? (
-            <div className="mt-6"><CheckoutClient product={product} /></div>
+            <div className="mt-6"><CheckoutClient product={product} apiBase={testModeEligible ? '/api/store/test-payment' : '/api/store/checkout'} testMode={testModeEligible} /></div>
           ) : previewProduct ? (
             <div className="mt-6"><CheckoutPreview product={previewProduct} /></div>
           ) : productError && !allowPreviewFallback ? (

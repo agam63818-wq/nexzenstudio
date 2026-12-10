@@ -11,30 +11,63 @@ declare global {
   }
 }
 
-type TestOrder = {
+type CheckoutOrder = {
   error?: string;
+  localOrderId?: string;
   providerOrderId?: string;
   amountPaise?: number;
   currency?: string;
   keyId?: string;
-  mode?: 'test';
+  mode?: 'test' | 'live';
   modeLabel?: string;
 };
 
-export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }: { product: StoreProductRecord; apiBase?: string }) {
+type CheckoutVerification = {
+  error?: string;
+  localOrderId?: string;
+  duplicate?: boolean;
+};
+
+export function CheckoutClient({
+  product,
+  apiBase = '/api/store/test-payment',
+  testMode,
+}: {
+  product: StoreProductRecord;
+  apiBase?: string;
+  testMode?: boolean;
+}) {
+  const isTestMode = testMode ?? apiBase === '/api/store/test-payment';
   const [state, setState] = useState<'idle' | 'loading' | 'pending' | 'success' | 'failed' | 'cancelled'>('idle');
   const [message, setMessage] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [email, setEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
 
   async function startCheckout(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setState('loading');
-    setMessage('Creating a server-authorized Razorpay Test order…');
+    setMessage(isTestMode ? 'Creating a server-authorized Razorpay Test order…' : 'Creating your secure Razorpay order…');
 
     try {
-      const orderResponse = await fetch(`${apiBase}/create-order`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      const order = await orderResponse.json() as TestOrder;
-      if (!orderResponse.ok || !order.providerOrderId || !order.keyId || order.mode !== 'test' || order.amountPaise !== 6000 || order.currency !== 'INR') {
-        throw new Error(order.error ?? 'Unable to start Razorpay Test checkout.');
+      const orderResponse = await fetch(`${apiBase}/create-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(isTestMode ? {} : { 'Idempotency-Key': crypto.randomUUID() }),
+        },
+        body: JSON.stringify(isTestMode ? {} : {
+          items: [{ slug: product.slug, quantity: 1 }],
+          customerName,
+          email,
+          customerPhone,
+        }),
+      });
+      const order = await orderResponse.json() as CheckoutOrder;
+      const validAmount = Number.isInteger(order.amountPaise) && Number(order.amountPaise) > 0;
+      const validMode = isTestMode ? order.mode === 'test' : order.mode === 'live';
+      if (!orderResponse.ok || !order.providerOrderId || !order.keyId || !validMode || !validAmount || !order.currency || (!isTestMode && !order.localOrderId)) {
+        throw new Error(order.error ?? (isTestMode ? 'Unable to start Razorpay Test checkout.' : 'Unable to start secure checkout.'));
       }
       if (!window.Razorpay) throw new Error('Razorpay Checkout is still loading. Please try again.');
 
@@ -46,19 +79,25 @@ export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }:
         name: 'NexZen Studio',
         description: product.title,
         order_id: order.providerOrderId,
+        ...(isTestMode ? {} : { prefill: { name: customerName, email, contact: `+91${customerPhone}` } }),
         theme: { color: '#8B5CF6' },
         handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           setState('pending');
-          setMessage('Payment returned. Verifying the Razorpay signature and captured status on the server…');
+          setMessage(isTestMode ? 'Payment returned. Verifying the Razorpay signature and captured status on the server…' : 'Payment returned. Verifying the signature, amount and captured status on the server…');
           try {
             const verifyResponse = await fetch(`${apiBase}/verify`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(response),
+              body: JSON.stringify(isTestMode ? response : { localOrderId: order.localOrderId, ...response }),
             });
-            const verification = await verifyResponse.json() as { error?: string };
+            const verification = await verifyResponse.json() as CheckoutVerification;
             if (!verifyResponse.ok) throw new Error(verification.error ?? 'Payment verification failed.');
             terminalState = 'success';
+            if (!isTestMode && verification.localOrderId) {
+              setMessage('Payment verified. Opening your secure download page…');
+              window.location.assign(`/checkout/success?order=${encodeURIComponent(verification.localOrderId)}`);
+              return;
+            }
             setState('success');
             setMessage('Razorpay Test payment verified successfully. No Supabase commerce record or entitlement was created.');
           } catch (error) {
@@ -70,14 +109,16 @@ export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }:
         modal: {
           ondismiss: () => {
             if (!terminalState) {
-              void fetch(`${apiBase}/cancelled`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ razorpay_order_id: order.providerOrderId }),
-                keepalive: true,
-              }).catch(() => undefined);
+              if (isTestMode) {
+                void fetch(`${apiBase}/cancelled`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ razorpay_order_id: order.providerOrderId }),
+                  keepalive: true,
+                }).catch(() => undefined);
+              }
               setState('cancelled');
-              setMessage('Razorpay Test checkout was cancelled. No payment was verified and no Supabase record was created.');
+              setMessage(isTestMode ? 'Razorpay Test checkout was cancelled. No payment was verified and no Supabase record was created.' : 'Checkout was cancelled. No payment was verified.');
             }
           },
         },
@@ -91,37 +132,59 @@ export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }:
           void fetch(`${apiBase}/failed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ razorpay_order_id: failedOrderId, razorpay_payment_id: failedPaymentId }),
+            body: JSON.stringify(isTestMode
+              ? { razorpay_order_id: failedOrderId, razorpay_payment_id: failedPaymentId }
+              : { localOrderId: order.localOrderId, razorpay_order_id: failedOrderId, razorpay_payment_id: failedPaymentId }),
             keepalive: true,
           }).catch(() => undefined);
         }
         setState('failed');
-        setMessage('Razorpay reported a failed Test payment. No payment was verified and no Supabase record was created.');
+        setMessage(isTestMode ? 'Razorpay reported a failed Test payment. No payment was verified and no Supabase record was created.' : 'Razorpay reported a failed payment. If money was deducted, it will be reconciled from the provider.');
       });
       checkout.open();
     } catch (error) {
       setState('failed');
-      setMessage(error instanceof Error ? error.message : 'Unable to start Razorpay Test checkout.');
+      setMessage(error instanceof Error ? error.message : (isTestMode ? 'Unable to start Razorpay Test checkout.' : 'Unable to start secure checkout.'));
     }
   }
 
   return (
     <div className="rounded-card border border-line bg-surface/70 p-5 sm:p-7">
       <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-violet-300">Payment verification test</p>
-      <h2 className="mt-3 font-display text-xl font-semibold leading-tight text-fg sm:text-2xl">Test ₹60 for {product.title}</h2>
+      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-violet-300">{isTestMode ? 'Payment verification test' : 'Secure digital checkout'}</p>
+      <h2 className="mt-3 font-display text-xl font-semibold leading-tight text-fg sm:text-2xl">{isTestMode ? `Test ₹60 for ${product.title}` : `Get ${product.title}`}</h2>
       <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">
-        This guest flow creates only a Razorpay Test order. The server reads the published Production catalog price, verifies the Razorpay signature and fetches payment status. No NexZen Studio login or registration is required, and no Supabase order, entitlement or download is created.
+        {isTestMode
+          ? 'This guest flow creates only a Razorpay Test order. The server reads the published catalog price, verifies the Razorpay signature and fetches payment status. No NexZen Studio login or registration is required, and no Supabase order, entitlement or download is created.'
+          : 'Enter the details for your receipt. Razorpay handles the payment form; the server remains authoritative for the product, price, signature, captured status and private delivery access.'}
       </p>
 
-      <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-3.5">
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-200">Razorpay Test mode</p>
-        <p className="mt-1.5 text-[11.5px] leading-relaxed text-amber-100/70">Use Razorpay Test instruments only. This is not a live charge and does not grant product access.</p>
-      </div>
+      {isTestMode ? (
+        <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-3.5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-200">Razorpay Test Mode</p>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-amber-100/70">Use Razorpay Test instruments only. This is not a live charge and does not grant product access.</p>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <label className="block sm:col-span-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Full name</span>
+            <input required minLength={2} maxLength={100} value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" className="mt-1.5 min-h-[46px] w-full rounded-xl border border-line bg-ink/50 px-3.5 text-[13px] text-fg outline-none transition placeholder:text-muted/50 focus:border-cyan-400/50" placeholder="Your full name" />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Email</span>
+            <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className="mt-1.5 min-h-[46px] w-full rounded-xl border border-line bg-ink/50 px-3.5 text-[13px] text-fg outline-none transition placeholder:text-muted/50 focus:border-cyan-400/50" placeholder="you@example.com" />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Indian mobile number</span>
+            <input required type="tel" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value.replace(/[^0-9]/g, '').slice(0, 10))} autoComplete="tel" className="mt-1.5 min-h-[46px] w-full rounded-xl border border-line bg-ink/50 px-3.5 text-[13px] text-fg outline-none transition placeholder:text-muted/50 focus:border-cyan-400/50" placeholder="9876543210" />
+            <span className="mt-1 block text-[10px] text-muted/60">10 digits, starting with 6–9</span>
+          </label>
+        </div>
+      )}
 
       <div className="mt-4 flex items-center justify-between gap-4 border-y border-line py-4">
-        <span className="text-[12.5px] text-muted">Server-validated test amount</span>
-        <span className="font-mono text-xl font-medium tabular text-fg">{formatINR(6000)}</span>
+        <span className="text-[12.5px] text-muted">{isTestMode ? 'Server-validated test amount' : 'Server-validated amount'}</span>
+        <span className="font-mono text-xl font-medium tabular text-fg">{formatINR(isTestMode ? 6000 : Number(product.price_paise))}</span>
       </div>
 
       <form onSubmit={startCheckout} className="mt-4">
@@ -130,7 +193,7 @@ export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }:
           disabled={state === 'loading' || state === 'pending'}
           className="inline-flex min-h-[50px] w-full items-center justify-center rounded-full bg-brand text-[13.5px] font-semibold text-white transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
         >
-          {state === 'loading' ? 'Preparing Test order…' : state === 'pending' ? 'Verifying Test payment…' : 'Open Razorpay Test Checkout'}
+          {state === 'loading' ? (isTestMode ? 'Preparing Test order…' : 'Preparing secure order…') : state === 'pending' ? 'Verifying payment…' : isTestMode ? 'Open Razorpay Test Checkout' : 'Continue to secure payment'}
         </button>
       </form>
 
@@ -150,7 +213,7 @@ export function CheckoutClient({ product, apiBase = '/api/store/test-payment' }:
       )}
 
       <p className="mt-4 text-[10.5px] leading-relaxed text-muted/70">
-        No card data reaches NexZen Studio. Razorpay handles the Test payment form; the server remains the source of truth for verification.
+        No card data reaches NexZen Studio. Razorpay handles the payment form; the server remains the source of truth for verification.
       </p>
     </div>
   );

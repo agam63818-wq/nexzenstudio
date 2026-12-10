@@ -9,7 +9,9 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       items?: Array<{ slug?: string; quantity?: number }>;
+      customerName?: string;
       email?: string;
+      customerPhone?: string;
       couponCode?: string;
       salesPageSlug?: string;
     };
@@ -18,7 +20,9 @@ export async function POST(request: Request) {
 
     const result = await createCheckoutOrder({
       items: (body.items ?? []).map((item) => ({ slug: String(item.slug ?? ''), quantity: item.quantity })),
+      customerName: body.customerName,
       email: body.email,
+      customerPhone: body.customerPhone,
       couponCode: body.couponCode,
       salesPageSlug: body.salesPageSlug,
       idempotencyKey: request.headers.get('idempotency-key') ?? undefined,
