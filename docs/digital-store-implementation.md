@@ -1,5 +1,10 @@
 # Digital Store implementation
 
+> Historical Test-flow record. The guarded Live customer-commerce implementation is
+> documented in [`LIVE_LAUNCH.md`](./LIVE_LAUNCH.md); this document describes the
+> intentionally isolated Test verification path and must not be used as a Live
+> deployment checklist.
+
 This branch keeps the public Digital Store catalog on the existing Supabase project
 and the public site at `https://nexzenstudio.vercel.app`, and adds a deliberately
 minimal Razorpay Test Mode payment-verification path. It is not a customer-commerce
