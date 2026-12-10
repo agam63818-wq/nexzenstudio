@@ -1,24 +1,26 @@
 import 'server-only';
 
 import { NextResponse } from 'next/server';
-import { isRazorpayConfigValid } from '@/lib/store/razorpay';
-import { isTestPaymentConfigurationReady } from '@/lib/store/test-environment';
+import { getRazorpayMode, isRazorpayConfigValid } from '@/lib/store/razorpay';
 
 export const STORE_DISABLED_MESSAGE = 'The Digital Store is not enabled in this environment.';
 export const STORE_CATALOG_DISABLED_MESSAGE = 'The public Digital Store catalog is not enabled in this environment.';
 export const STORE_CATALOG_ADMIN_DISABLED_MESSAGE = 'Digital Store catalog administration is not enabled in this environment.';
 
 /**
- * Legacy customer checkout remains disabled in this Test-verification release.
- * It cannot be activated by the Razorpay Test flag. Razorpay is hard-pinned to
- * Test Mode in this release, so this legacy customer-commerce gate stays closed
- * and cannot write provider Test payments into Production orders or entitlements.
+ * Full commerce is a deliberate Production-only Live Mode gate. The exact
+ * string comparison is the kill switch: any value other than "true" hides
+ * checkout, orders, entitlements and downloads without disabling the catalog.
+ * `isRazorpayConfigValid` also enforces the live key prefix, Vercel Production
+ * environment and HTTPS site URL.
  */
 export function isStoreEnabled() {
-  return process.env.STORE_ENABLED === 'true'
-    && process.env.RAZORPAY_MODE?.trim().toLowerCase() === 'live'
-    && isRazorpayConfigValid()
-    && !isTestPaymentConfigurationReady();
+  if (process.env.STORE_ENABLED !== 'true') return false;
+  try {
+    return getRazorpayMode() === 'live' && isRazorpayConfigValid();
+  } catch {
+    return false;
+  }
 }
 
 /**

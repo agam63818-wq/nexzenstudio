@@ -6,19 +6,23 @@ import { isStoreEnabled, storeDisabledResponse } from '@/lib/store/feature';
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  // Keep the kill switch first: disabled environments do not even read or
+  // process a webhook body. Once explicitly enabled, apply the exact same
+  // mode/key/environment validation used by checkout and return a useful
+  // configuration error rather than accepting a mismatched webhook.
+  if (process.env.STORE_ENABLED !== 'true') return storeDisabledResponse();
+  try {
+    const config = getRazorpayConfig();
+    if (config.mode !== 'live') throw new Error('Razorpay webhook processing requires RAZORPAY_MODE=live.');
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Razorpay mode and key configuration is invalid.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (!isStoreEnabled()) return storeDisabledResponse();
+
   const rawBody = await request.text();
   const signature = request.headers.get('x-razorpay-signature') ?? '';
   const eventId = request.headers.get('x-razorpay-event-id') ?? `body:${sha256Hex(rawBody)}`;
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  try {
-    // Webhooks use the same validated mode/key pair as checkout. This keeps a
-    // live webhook secret from being accepted by a test-key deployment (or
-    // the reverse) merely because the HMAC happens to match.
-    getRazorpayConfig();
-  } catch {
-    return NextResponse.json({ error: 'Razorpay mode and key configuration is invalid.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-  }
 
   if (!webhookSecret || !signature || !safeEqualHex(hmacSha256Hex(webhookSecret, rawBody), signature)) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 400 });

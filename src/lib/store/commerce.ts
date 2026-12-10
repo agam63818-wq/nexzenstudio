@@ -6,12 +6,7 @@ import { formatINR, type StorePreviewImage } from '@/lib/store/mock-data';
 import { hashOpaqueToken, normalizeEmail, isValidEmail, sha256Hex } from '@/lib/store/security';
 import { recordStoreAnalyticsEvent } from '@/lib/store/analytics';
 import { calculateCouponDiscount, isManagedProductPath } from '@/lib/store/rules';
-import {
-  getRazorpayConfig,
-  RAZORPAY_TEST_MODE_LABEL,
-  RAZORPAY_TEST_PRODUCT_PRICE_PAISE,
-  RAZORPAY_TEST_PRODUCT_SLUG,
-} from '@/lib/store/razorpay';
+import { getRazorpayConfig, razorpayModeLabel } from '@/lib/store/razorpay';
 import { MAX_PRIVATE_DELIVERY_BYTES, PRIVATE_BUCKET, PRIVATE_MIME } from '@/lib/store/asset-policy';
 import { isHttpsUrl } from '@/lib/store/url-policy';
 import { isProductImageMarker, parseProductImageMarker } from '@/lib/store/product-image';
@@ -69,7 +64,9 @@ export type StoreProductRecord = {
 
 export type CheckoutInput = {
   items: Array<{ slug: string; quantity?: number }>;
+  customerName?: string;
   email?: string;
+  customerPhone?: string;
   couponCode?: string;
   /** Optional published sales-page context. Direct product checkout omits it. */
   salesPageSlug?: string;
@@ -139,6 +136,22 @@ function validateIdempotencyKey(value: string | undefined) {
   return key;
 }
 
+export function normalizeCustomerName(value: string | undefined) {
+  const name = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (!name || name.length < 2 || name.length > 100) {
+    throw new Error('Enter your full name (2–100 characters).');
+  }
+  return name;
+}
+
+export function normalizeIndianPhone(value: string | undefined) {
+  const phone = String(value ?? '').trim().replace(/[^0-9]/g, '');
+  if (!/^[6-9][0-9]{9}$/.test(phone)) {
+    throw new Error('Enter a valid 10-digit Indian mobile number.');
+  }
+  return phone;
+}
+
 function normalizeCouponCode(value: string | undefined) {
   const code = String(value ?? '').trim().toUpperCase();
   if (!code) return null;
@@ -153,11 +166,17 @@ function normalizeSalesPageSlug(value: string | undefined) {
   return slug;
 }
 
-function checkoutRequestHash(requested: Map<string, number>, couponCode: string | null, salesPageSlug: string | null) {
+function checkoutRequestHash(
+  requested: Map<string, number>,
+  couponCode: string | null,
+  salesPageSlug: string | null,
+  customer: { name: string; email: string; phone: string },
+) {
   return sha256Hex(JSON.stringify({
     items: [...requested.entries()].sort(([left], [right]) => left.localeCompare(right)),
     couponCode,
     salesPageSlug,
+    customer,
   }));
 }
 
@@ -448,20 +467,26 @@ export async function ensureCustomer(email: string, userId?: string) {
 }
 
 export async function createCheckoutOrder(input: CheckoutInput) {
-  if (process.env.RAZORPAY_MODE?.trim().toLowerCase() !== 'live') {
-    throw new Error('Legacy Production commerce checkout is disabled in this Razorpay Test-only release.');
-  }
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 20) {
     throw new Error('Choose at least one product.');
   }
 
-  // Validate the mode/key pair before any customer, idempotency or order write.
+  // Validate the mode/key/environment pair before any customer, idempotency or
+  // order write. The isolated Test payment flow uses separate routes and never
+  // enters this customer-commerce path.
   const razorpayConfig = getRazorpayConfig();
+  if (razorpayConfig.mode !== 'live') {
+    throw new Error('Customer checkout requires RAZORPAY_MODE=live. Use the isolated Test payment flow in Preview or Development.');
+  }
+  const customerName = normalizeCustomerName(input.customerName);
+  const customerPhone = normalizeIndianPhone(input.customerPhone);
   const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
   const user = await currentUser();
   // A customer may check out as a guest. An existing Auth session is used only
   // when present so a completed order can remain linked to that account.
-  const email = normalizeEmail(user?.email ?? input.email ?? '');
+  const submittedEmail = normalizeEmail(input.email ?? '');
+  if (!isValidEmail(submittedEmail) && !user?.email) throw new Error('A valid email address is required.');
+  const email = normalizeEmail(user?.email ?? submittedEmail);
   if (!isValidEmail(email)) throw new Error('A valid email address is required.');
 
   const requested = new Map<string, number>();
@@ -480,7 +505,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
   const identity = user?.id ?? email;
   const salesPageSlug = normalizeSalesPageSlug(input.salesPageSlug);
   const couponCode = normalizeCouponCode(input.couponCode);
-  const requestHash = checkoutRequestHash(requested, couponCode, salesPageSlug);
+  const requestHash = checkoutRequestHash(requested, couponCode, salesPageSlug, { name: customerName, email, phone: customerPhone });
   const rateKey = checkoutRateKey(identity, input.rateLimitKey ?? 'unknown-client');
   const { data: rateAllowed, error: rateError } = await admin.rpc('store_consume_guest_claim_rate_limit', {
     p_key_hash: hashOpaqueToken(rateKey),
@@ -501,20 +526,6 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     throw new Error('One or more products are not purchasable in the configured currency.');
   }
 
-  // This release is deliberately scoped to the existing ₹60 Kaggle guide.
-  // Keep the approved-product boundary server-side so adding another published
-  // catalog row cannot silently make it purchasable with Test credentials.
-  const testProduct = products[0];
-  if (
-    requested.size !== 1
-    || !testProduct
-    || testProduct.slug !== RAZORPAY_TEST_PRODUCT_SLUG
-    || Number(requested.get(RAZORPAY_TEST_PRODUCT_SLUG)) !== 1
-    || Number(testProduct.price_paise) !== RAZORPAY_TEST_PRODUCT_PRICE_PAISE
-    || testProduct.currency !== DEFAULT_CURRENCY
-  ) {
-    throw new Error('Test Mode checkout is currently limited to the ₹60 Kaggle Free TPU Setup Guide.');
-  }
   if (salesPageSlug) {
     await assertSalesPageCheckoutContext(admin, salesPageSlug, products.map((product) => product.id));
   }
@@ -583,7 +594,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
       currency: order.currency,
       keyId: razorpayConfig.keyId,
       mode: razorpayConfig.mode,
-      modeLabel: RAZORPAY_TEST_MODE_LABEL,
+      modeLabel: razorpayModeLabel(razorpayConfig.mode),
       displayAmount: formatINR(Number(order.total_paise)),
     };
   };
@@ -654,6 +665,8 @@ export async function createCheckoutOrder(input: CheckoutInput) {
     subtotal_paise: subtotal,
     discount_paise: discountPaise,
     total_paise: totalPaise,
+    customer_name: customerName,
+    customer_phone: customerPhone,
     email_snapshot: email,
     status: 'pending',
   };
@@ -723,7 +736,7 @@ export async function createCheckoutOrder(input: CheckoutInput) {
         notes: {
           nexzen_order_id: order.id,
           checkout_mode: razorpayConfig.mode,
-          checkout_label: RAZORPAY_TEST_MODE_LABEL,
+          checkout_label: razorpayModeLabel(razorpayConfig.mode),
         },
       }),
     });

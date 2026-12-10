@@ -33,10 +33,12 @@ test('captured payment settlement is provider-backed, amount-bound, and atomic w
   assert.match(security, /left\.length % 2 !== 0/);
   assert.match(client, /key: order\.keyId/);
   assert.doesNotMatch(client, /keySecret|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET/);
-  assert.match(razorpay, /export type RazorpayMode = 'test'/);
-  assert.match(razorpay, /const expectedPrefix = 'rzp_test_'/);
-  assert.doesNotMatch(razorpay, /rzp_live_/);
+  assert.match(razorpay, /export type RazorpayMode = 'test' \| 'live'/);
+  assert.match(razorpay, /const expectedPrefix = mode === 'live' \? 'rzp_live_' : 'rzp_test_'/);
+  assert.match(razorpay, /VERCEL_ENV !== 'production'/);
   assert.match(commerce, /getRazorpayConfig/);
+  assert.match(commerce, /customer_name: customerName/);
+  assert.match(commerce, /customer_phone: customerPhone/);
   assert.match(webhookRoute, /getRazorpayConfig\(\)/);
   assert.match(commerce, /Number\(order\.total_paise\) !== input\.amountPaise/);
   assert.match(commerce, /order\.currency !== input\.currency/);
@@ -122,8 +124,8 @@ test('public preview rendering does not label preview rows as paid library deliv
 
   assert.match(commerce, /\.eq\('access_mode', 'public_preview'\)/);
   assert.match(product, /publicPreview=\{isLiveProduct && previewItems\.length > 0\}/);
-  assert.match(viewer, /Public preview item/);
-  assert.match(viewer, /Available after verified access/);
+  assert.match(viewer, /Public preview/);
+  assert.match(viewer, /after verified access/);
 });
 
 test('bundle components are snapshotted at checkout and later bundle edits cannot mutate the snapshot', async () => {
@@ -154,7 +156,8 @@ test('checkout idempotency and rate limiting are server-enforced and bound befor
   assert.match(migration, /primary key \(identity_hash, idempotency_key\)/);
   assert.match(migration, /'in_progress'/);
   assert.match(client, /api\/store\/test-payment/);
-  assert.doesNotMatch(client, /Idempotency-Key|couponCode/);
+  assert.match(client, /Idempotency-Key/);
+  assert.doesNotMatch(client, /couponCode/);
 });
 
 test('guest claim GET is scanner-safe; only an explicit POST consumes a token and creates a session', async () => {

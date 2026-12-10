@@ -109,6 +109,30 @@ export async function consumeGuestClaim(rawToken: string) {
   return rawSession;
 }
 
+/** Create the same server-backed guest session after a verified payment so the
+ * buyer can open the success-page download immediately. The download route
+ * still re-checks this session, active access and entitlement on every request.
+ */
+export async function createVerifiedGuestSession(customerId: string) {
+  const admin = createAdminClient();
+  const { data: customer, error: customerError } = await admin
+    .from('store_customers')
+    .select('id,user_id,customer_type')
+    .eq('id', customerId)
+    .maybeSingle();
+  if (customerError) throw customerError;
+  if (!customer || customer.user_id || customer.customer_type !== 'guest') return null;
+
+  const rawSession = createOpaqueToken(32);
+  const { error } = await admin.from('store_guest_claim_sessions').insert({
+    customer_id: customer.id,
+    session_hash: hashOpaqueToken(rawSession),
+    expires_at: toIsoAfterSeconds(guestSessionTtlSeconds()),
+  });
+  if (error) throw error;
+  return rawSession;
+}
+
 export async function getGuestCustomerFromSession() {
   const cookieStore = await cookies();
   const rawSession = cookieStore.get(GUEST_SESSION_COOKIE)?.value;
