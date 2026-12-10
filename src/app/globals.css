@@ -15,9 +15,10 @@
 }
 
 :root {
-  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Bricolage Grotesque', var(--font-sans);
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* System stacks keep production builds independent of Google Fonts uptime. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 
   --ink: #07080f;
   --surface: #0e1020;
