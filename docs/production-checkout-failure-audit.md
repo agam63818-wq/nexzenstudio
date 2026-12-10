@@ -7,8 +7,10 @@
 
 This audit covers the three reported Production checkout failures without changing
 Vercel, Production Supabase, payment credentials or payment mode. Secret values were
-not retrieved, printed, logged or transmitted. No provider payment, deployment,
-commit, push or merge was performed. The follow-up Preview/staging checklist is in
+not retrieved, printed, logged or transmitted. At audit time no provider payment,
+deployment, commit, push or merge had been performed. The follow-up changes are now
+recorded in commit `580d028` on this branch; no Production deployment or payment was
+performed. The Preview/staging checklist is in
 [`store-preview-validation-plan.md`](./store-preview-validation-plan.md).
 
 ## Executive findings
@@ -181,8 +183,9 @@ validation must not be weakened to make an invalid example pass.
 - `docs/production-checkout-failure-audit.md` — this evidence and runbook.
 - `docs/store-preview-validation-plan.md` — safe staging/Preview checklist.
 
-These changes are intentionally uncommitted and undeployed. The working tree also
-contains pre-existing application/store changes; they were not reset or discarded.
+The changes listed above are committed on this branch but are not a Production
+release. The working tree's pre-existing application/store changes were preserved;
+this audit did not reset or discard them.
 
 ## Validation and remaining blockers
 
