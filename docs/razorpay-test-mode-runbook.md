@@ -61,13 +61,17 @@ and the service-role-only `store_consume_guest_claim_rate_limit(text, integer,
 integer)` RPC. Migration `0017_fix_guest_claim_rate_limit_clock.sql` repairs the
 function without changing its table, signature, limits, or permissions. The original
 function used `current_time` as a PL/pgSQL variable name; PostgreSQL resolved that
-token as its built-in `time without time zone` value when inserting into the
-`timestamptz` columns. The corrected function uses `v_now timestamptz`.
+token as its built-in `time with time zone` value when inserting into the
+`timestamptz` columns. The corrected function uses `v_now timestamptz`. This repair
+covers the rate-limit function only; the separate checkout idempotency function is
+repaired by the forward-only `0019_fix_checkout_idempotency_clock.sql` migration.
 
-The corresponding non-destructive migration `fix_guest_claim_rate_limit_clock` has
-been applied to the connected Supabase project. The RPC was exercised in a rolled-back
-transaction: attempts one through five returned `true`, and attempt six returned
-`false`, confirming that rate limiting remains active.
+A read-only Supabase check in the Production checkout audit reported a migration
+named `fix_guest_claim_rate_limit_clock` and a live rate-limit function using
+`v_now`; this investigation did not apply a migration or run an RPC transaction.
+Reconcile the remote migration ledger and function definition before treating that
+repair as deployment evidence. The separate checkout idempotency repair is
+`0019_fix_checkout_idempotency_clock.sql` and remains unapplied here.
 
 ## Guest authorization boundary
 

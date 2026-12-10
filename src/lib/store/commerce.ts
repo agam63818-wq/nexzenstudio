@@ -149,7 +149,10 @@ function validateIdempotencyKey(value: string | undefined) {
 }
 
 export function normalizeCustomerName(value: string | undefined) {
-  const name = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') {
+    throw new Error('Enter your full name (2–100 characters).');
+  }
+  const name = value.trim().replace(/\s+/g, ' ');
   if (!name || name.length < 2 || name.length > 100) {
     throw new Error('Enter your full name (2–100 characters).');
   }

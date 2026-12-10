@@ -4,14 +4,21 @@ This runbook describes the controlled switch from the existing Razorpay Test
 verification flow to server-authorized Razorpay Live checkout. It is a deployment
 checklist, not a place to paste keys or webhook secrets.
 
+Before using this checklist, read [`production-checkout-failure-audit.md`](./production-checkout-failure-audit.md).
+That audit records the current Production pepper evidence, the un-applied
+idempotency-clock migration and the customer-name investigation. It does not claim
+that checkout is fixed or authorize a real payment.
+
 ## Before changing Production
 
 - Confirm the intended Vercel project, Supabase project, Storage bucket and custom
   site URL. Do not assume that a Preview project or an unverified database is the
   Production target.
 - Reconcile and review the repository migrations in order. Apply
-  `supabase/migrations/0018_store_customer_checkout_fields.sql` separately in the
-  verified target database; this repository change does not apply it automatically.
+  `supabase/migrations/0018_store_customer_checkout_fields.sql` and the forward-only
+  `supabase/migrations/0019_fix_checkout_idempotency_clock.sql` separately in the
+  verified target database; this repository change does not apply either migration
+  automatically. Do not enable checkout while `0019` is pending.
 - Confirm that every published product has a valid buyer-only delivery item in the
   private bucket. A published catalog entry without verified delivery is not
   purchasable.
@@ -68,7 +75,8 @@ creates no `store_orders`, payment, entitlement, access or download record.
 
 ```text
 STORE_ENABLED=false
-STORE_CATALOG_ENABLED=true              # optional, for catalog browsing
+STORE_CATALOG_ENABLED=true              # catalog gate
+STORE_PREVIEW_CATALOG_ENABLED=true      # Preview-only opt-in; staging Supabase only
 STORE_TEST_CHECKOUT_ENABLED=true
 STORE_TEST_CHECKOUT_SIGNING_SECRET=<32 or more random server-only characters>
 RAZORPAY_MODE=test
@@ -80,8 +88,10 @@ NEXT_PUBLIC_SITE_URL=https://<Preview-host>
 Use `rzp_test_` credentials only in Preview/Development. The Test checkout is
 available only for the approved Test flow and remains separate from Live customer
 checkout. Keep `STORE_TEST_CHECKOUT_ENABLED=false` unless a test run is actively
-being performed. A Preview deployment cannot pass the Live gate because Live
-requires `VERCEL_ENV=production`.
+being performed. `STORE_PREVIEW_CATALOG_ENABLED=true` must be used only with a
+separate staging Supabase URL/service-role key; it does not enable Live commerce.
+A Preview deployment cannot pass the Live gate because Live requires
+`VERCEL_ENV=production`.
 
 ## Razorpay Live webhook setup
 

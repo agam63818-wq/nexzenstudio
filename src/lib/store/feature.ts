@@ -24,12 +24,16 @@ export function isStoreEnabled() {
 }
 
 /**
- * Catalog-only production access is a separate, non-payment gate. It is
- * intentionally valid only on Vercel Production, so a copied setting cannot
- * accidentally expose a real catalog from a Preview deployment.
+ * Catalog-only access is separate from commerce. Production keeps the existing
+ * `STORE_CATALOG_ENABLED` gate; Preview requires a second explicit opt-in so a
+ * copied Production setting cannot expose a catalog accidentally. The Preview
+ * opt-in is for a separately configured staging Supabase project only.
  */
 export function isStoreCatalogEnabled() {
-  return process.env.STORE_CATALOG_ENABLED === 'true' && process.env.VERCEL_ENV === 'production';
+  if (process.env.STORE_CATALOG_ENABLED === 'true' && process.env.VERCEL_ENV === 'production') return true;
+  return process.env.STORE_CATALOG_ENABLED === 'true'
+    && process.env.VERCEL_ENV === 'preview'
+    && process.env.STORE_PREVIEW_CATALOG_ENABLED === 'true';
 }
 
 /** Public catalog routes may be enabled without enabling any purchase path. */

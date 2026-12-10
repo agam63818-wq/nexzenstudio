@@ -14,9 +14,19 @@ export function createOpaqueToken(bytes = 32) {
   return randomBytes(bytes).toString('base64url');
 }
 
+const GUEST_CLAIM_PEPPER_MIN_LENGTH = 32;
+
+export function getGuestClaimPepperDiagnostics() {
+  const pepper = process.env.STORE_GUEST_CLAIM_PEPPER;
+  return {
+    configured: Boolean(pepper),
+    meetsMinimumLength: typeof pepper === 'string' && pepper.length >= GUEST_CLAIM_PEPPER_MIN_LENGTH,
+  };
+}
+
 function getPepper() {
   const pepper = process.env.STORE_GUEST_CLAIM_PEPPER;
-  if (!pepper || pepper.length < 32) {
+  if (!pepper || pepper.length < GUEST_CLAIM_PEPPER_MIN_LENGTH) {
     throw new Error('STORE_GUEST_CLAIM_PEPPER must be configured with at least 32 characters.');
   }
   return pepper;

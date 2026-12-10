@@ -6,7 +6,7 @@ import { requireCatalogAdmin } from '@/lib/store/admin';
 import { isStorePreviewFallbackAllowed } from '@/lib/store/commerce';
 import { StoreAdminUnavailable } from '@/components/admin/store/store-unavailable';
 import { PurchasesComingSoonState, StoreDisabledState } from '@/components/store/store-status-state';
-import { isStoreCatalogAdminEnabled } from '@/lib/store/feature';
+import { isStoreCatalogAdminEnabled, isStoreEnabled } from '@/lib/store/feature';
 
 export const metadata: Metadata = { title: 'Digital Store', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -38,6 +38,7 @@ async function getOverview() {
 export default async function StoreAdminOverview() {
   if (!isStoreCatalogAdminEnabled()) return <StoreDisabledState />;
   const live = await getOverview();
+  const purchasesEnabled = isStoreEnabled();
   const allowPreviewFallback = isStorePreviewFallbackAllowed();
   const previewProducts: CatalogProduct[] = MOCK_PRODUCTS.slice(0, 3).map((product) => ({
     id: product.id,
@@ -63,12 +64,19 @@ export default async function StoreAdminOverview() {
         <div>
           <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-neon-purple"><ShoppingBag size={14} /> Digital catalog</p>
           <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">Store command center</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Create real products, upload public visual assets, and compose published sales pages from one focused workspace. Checkout and delivery remain disabled while the catalog is being verified.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Create real products, upload public visual assets, and compose published sales pages from one focused workspace. {purchasesEnabled ? 'Live checkout and delivery are enabled behind the verified payment flow.' : 'Checkout and delivery remain disabled while the catalog is being verified.'}</p>
         </div>
         <Link href="/admin/store/products/new" className="tap-target inline-flex items-center gap-2 rounded-lg bg-neon-gradient px-4 text-sm font-semibold text-white transition hover:opacity-90"><Plus size={15} /> New product</Link>
       </div>
 
-      <div className="mt-6"><PurchasesComingSoonState compact /></div>
+      <div className="mt-6">
+        {purchasesEnabled ? (
+          <div role="status" className="rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-emerald-100">
+            <p className="text-[13.5px] font-semibold text-fg">Purchases enabled</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-emerald-100/75">Live checkout, verified payment settlement, buyer access and protected downloads are enabled by the full Store gate.</p>
+          </div>
+        ) : <PurchasesComingSoonState compact />}
+      </div>
 
       {!live && !allowPreviewFallback && <div className="mt-6"><StoreAdminUnavailable subject="Store catalog" /></div>}
       {!live && allowPreviewFallback && <div className="mt-6 flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-slate-300"><Sparkles size={17} className="mt-0.5 shrink-0 text-amber-200" /><div><p className="font-semibold text-white">Preview catalog only</p><p className="mt-1 text-xs leading-relaxed text-slate-400">These preview rows are disposable and cannot be published or written to a database.</p></div></div>}
@@ -88,7 +96,7 @@ export default async function StoreAdminOverview() {
           <div className="flex items-center justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{live ? 'Live catalog' : allowPreviewFallback ? 'Preview catalog' : 'Catalog unavailable'}</p><h2 className="mt-1 font-display text-lg font-bold text-white">Your product signal</h2></div><Link href="/admin/store/products" className="text-xs font-semibold text-neon-cyan">Open manager</Link></div>
           {products.length ? <div className="mt-5 space-y-3">{products.slice(0, 5).map((product, index) => <div key={product.id} className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/10 p-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 font-mono text-xs text-neon-purple">{String(index + 1).padStart(2, '0')}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white">{product.title}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-slate-600">{product.category ?? 'Digital product'} · {product.delivery_label ?? 'Catalog item'}</p></div><span className="font-display text-sm font-bold text-slate-300">{formatINR(Number(product.price_paise))}</span></div>)}</div> : null}
         </div>
-        <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-neon-cyan/10 to-transparent p-5 sm:p-6"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neon-cyan">Catalog flow</p><h2 className="mt-2 font-display text-lg font-bold text-white">From draft to public page</h2><ol className="mt-5 space-y-4">{['Draft a product and define its public catalog details', 'Upload an approved cover or social image through Storage', 'Publish only after the server validates the record', 'Open the public detail page; purchases remain coming soon'].map((step, index) => <li key={step} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/15 font-mono text-[10px] text-neon-cyan">{index + 1}</span><p className="text-sm leading-relaxed text-slate-400">{step}</p></li>)}</ol><p className="mt-6 inline-flex items-center gap-2 text-xs text-amber-200/80"><Clock3 size={13} /> Purchase processing is disabled.</p></div>
+        <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-neon-cyan/10 to-transparent p-5 sm:p-6"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neon-cyan">Catalog flow</p><h2 className="mt-2 font-display text-lg font-bold text-white">From draft to public page</h2><ol className="mt-5 space-y-4">{['Draft a product and define its public catalog details', 'Upload an approved cover or social image through Storage', 'Publish only after the server validates the record', purchasesEnabled ? 'Open the public detail page; verified buyers can check out' : 'Open the public detail page; purchases remain coming soon'].map((step, index) => <li key={step} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/15 font-mono text-[10px] text-neon-cyan">{index + 1}</span><p className="text-sm leading-relaxed text-slate-400">{step}</p></li>)}</ol><p className={`mt-6 inline-flex items-center gap-2 text-xs ${purchasesEnabled ? 'text-emerald-200/80' : 'text-amber-200/80'}`}><Clock3 size={13} /> {purchasesEnabled ? 'Purchase processing is enabled.' : 'Purchase processing is disabled.'}</p></div>
       </div>
     </section>
   );
