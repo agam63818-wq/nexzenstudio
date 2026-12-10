@@ -31,6 +31,14 @@ test('Razorpay mode validation covers prefixes, Production and HTTPS requirement
   assert.match(testEnvironment, /unavailable in Live Mode/);
 });
 
+test('anonymous customer checkout treats Supabase missing-session as a guest while preserving other auth errors', async () => {
+  const commerce = await source('src/lib/store/commerce.ts');
+
+  assert.match(commerce, /error\.name === 'AuthSessionMissingError'/);
+  assert.match(commerce, /if \(error && !isMissingAuthSession\(error\)\) throw error/);
+  assert.match(commerce, /return data\.user/);
+});
+
 test('checkout and webhook pin customer commerce to validated Live Mode while preserving the isolated Test flow', async () => {
   const commerce = await source('src/lib/store/commerce.ts');
   const createOrder = await source('src/app/api/store/checkout/create-order/route.ts');
