@@ -125,6 +125,7 @@ test('staging Test commerce reuses persisted checkout and exposes only authorize
   assert.match(client, /const isPersistedCheckout = apiBase === '\/api\/store\/checkout'/);
   assert.match(client, /JSON\.stringify\(isPersistedCheckout \?/);
   assert.match(client, /isPersistedCheckout && verification\.localOrderId/);
+  assert.match(client, /router\.push\(`\/checkout\/success\?order=/);
   assert.match(success, /\.in\('item_type', \['file', 'link'\]\)/);
   assert.match(success, /item\.itemType === 'link'/);
   assert.match(library, /item\.item_type === 'link'/);

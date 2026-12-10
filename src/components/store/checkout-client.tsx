@@ -1,6 +1,7 @@
 'use client';
 
 import Script from 'next/script';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { StoreProductRecord } from '@/lib/store/commerce';
 import { formatINR } from '@/lib/store/mock-data';
@@ -37,6 +38,7 @@ export function CheckoutClient({
   apiBase?: string;
   testMode?: boolean;
 }) {
+  const router = useRouter();
   const isPersistedCheckout = apiBase === '/api/store/checkout';
   const isTestMode = testMode ?? !isPersistedCheckout;
   const [state, setState] = useState<'idle' | 'loading' | 'pending' | 'success' | 'failed' | 'cancelled'>('idle');
@@ -98,7 +100,7 @@ export function CheckoutClient({
             terminalState = 'success';
             if (isPersistedCheckout && verification.localOrderId) {
               setMessage(isTestMode ? 'Test payment verified. Opening your secure delivery page…' : 'Payment verified. Opening your secure download page…');
-              window.location.assign(`/checkout/success?order=${encodeURIComponent(verification.localOrderId)}`);
+              router.push(`/checkout/success?order=${encodeURIComponent(verification.localOrderId)}`);
               return;
             }
             setState('success');
